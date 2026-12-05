@@ -20,11 +20,14 @@ describe('messages', () => {
 
 describe('createT', () => {
   it('fills in parameters', () => {
-    expect(createT('vi')('progressSummary', { done: 2, total: 14, percent: 14 })).toBe('2 / 14 câu · 14%');
+    expect(createT('vi')('progressSummary', { done: 2, total: 14 })).toBe('Xong 2/14');
+    expect(createT('en')('progressSummary', { done: 2, total: 14 })).toBe('Done 2/14');
+    expect(createT('vi')('accuracy', { n: 16 })).toBe('Đúng lần đầu 16%');
+    expect(createT('en')('accuracy', { n: 16 })).toBe('16% right first time');
     expect(createT('en')('resumeQuestion', { n: 3 })).toBe('Continue from sentence 3?');
   });
   it('leaves unknown placeholders visible', () => {
-    expect(createT('en')('accuracy')).toBe('{n}% accurate');
+    expect(createT('en')('accuracy')).toBe('{n}% right first time');
   });
 });
 

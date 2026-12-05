@@ -287,7 +287,7 @@ describe('DictationApp', () => {
     expect(panelText()).not.toContain('Continue from sentence');
     expect(panelRoot()!.querySelector('textarea')).not.toBeNull();
     expect(navValue()).toBe('1');
-    expect(panelRoot()!.querySelector('[data-testid="progress-bar"]')?.textContent).toContain('1 / 3');
+    expect(panelRoot()!.querySelector('[data-testid="progress-bar"]')?.textContent).toContain('Done 1/3');
   });
 
   it('shows a notice when the video has no English captions', async () => {

@@ -249,7 +249,13 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
         >
           →
         </button>
-        <span class={`dp-track dp-track-${p.trackKind}`}>{t(p.trackKind === 'asr' ? 'trackAsr' : 'trackManual')}</span>
+        {p.trackKind === 'asr' ? (
+          <span class="dp-track dp-track-asr" title={t('trackAsrTip')}>
+            {t('trackAsr')} ⓘ
+          </span>
+        ) : (
+          <span class="dp-track dp-track-manual">{t('trackManual')}</span>
+        )}
       </div>
       <SentenceBar
         range={{ startMs: sentence.startMs, endMs: sentence.endMs }}

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/preact';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { createT } from '../i18n';
 import type { SessionState } from '../session/types';
@@ -6,6 +7,7 @@ import { DictationPanel, type DictationPanelProps } from './DictationPanel';
 import { EXAMPLE, FakeClock, manySentences, sessionOf } from './test-utils';
 
 const t = createT('vi');
+const panelCss = readFileSync(`${__dirname}/panel.css`, 'utf8');
 
 function renderPanel(over: Partial<DictationPanelProps> & { state: SessionState | null }) {
   const clock = new FakeClock();
@@ -44,7 +46,20 @@ describe('DictationPanel', () => {
     expect(screen.getByRole('tab', { name: t('tabTranscript') }).getAttribute('aria-selected')).toBe('false');
     expect((screen.getByLabelText(t('jumpToSentence')) as HTMLInputElement).value).toBe('12');
     expect(screen.getByTestId('sentence-nav-pos').textContent).toBe('/ 148');
-    expect(screen.getByText(t('trackAsr'))).toBeTruthy();
+    const badge = screen.getByTitle(t('trackAsrTip'));
+    expect(badge.textContent).toBe('Phụ đề tự động ⓘ');
+  });
+
+  it('names the Dictation tab differently from the start button, and words the stats plainly (C9)', () => {
+    renderPanel({ state: sessionOf(manySentences(110), { type: 'input', value: 'sentence number 0 here' }, { type: 'enter' }) });
+    expect(screen.getByRole('tab', { name: 'Chép chính tả' })).toBeTruthy();
+    expect(t('tabDictation')).not.toBe(t('startButton'));
+    expect(screen.getByTestId('progress-bar').textContent).toBe('Xong 1/110 · Đúng lần đầu 100%');
+  });
+
+  it('uses two text sizes only: 14px for the interface, 16px for what the learner types (C8)', () => {
+    const sizes = [...panelCss.matchAll(/font-size:\s*([^;]+);(\s*\/\* icon \*\/)?/g)].filter((m) => !m[2]).map((m) => m[1]);
+    expect(new Set(sizes)).toEqual(new Set(['14px', '16px']));
   });
 
   it('jumps to a specific sentence when typing a number and pressing Enter, and refocuses the answer box', () => {

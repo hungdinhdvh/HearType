@@ -40,7 +40,7 @@ describe('Popup', () => {
     expect(rows.map((r) => r.querySelector('.dp-pop-title')?.textContent)).toEqual(['Title new', 'Title old']);
     expect(rows[0]!.querySelector('img')?.getAttribute('src')).toBe('https://i.ytimg.com/vi/new/mqdefault.jpg');
     expect(rows[0]!.textContent).toContain('50% done');
-    expect(rows[0]!.textContent).toContain('80% accurate');
+    expect(rows[0]!.textContent).toContain('80% right first time');
   });
 
   it('marks a finished video', async () => {
