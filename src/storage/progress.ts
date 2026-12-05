@@ -1,4 +1,5 @@
 import { storage } from '#imports';
+import { clearCaptionCache } from './caption-cache';
 import type { VideoProgress } from './schema';
 
 const PREFIX = 'progress:';
@@ -8,8 +9,15 @@ export async function loadProgress(videoId: string): Promise<VideoProgress | nul
   return storage.getItem<VideoProgress>(key(videoId));
 }
 
+/** On a failed write (usually the quota) frees the caption cache and retries once: captions can be fetched again. */
 export async function saveProgress(p: VideoProgress): Promise<void> {
-  await storage.setItem(key(p.videoId), p);
+  try {
+    await storage.setItem(key(p.videoId), p);
+  } catch (err) {
+    const freed = await clearCaptionCache().catch(() => 0);
+    if (!freed) throw err;
+    await storage.setItem(key(p.videoId), p);
+  }
 }
 
 /** All saved videos, most recently practised first. */

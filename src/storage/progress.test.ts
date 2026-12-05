@@ -1,11 +1,14 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { putCachedCaptions } from './caption-cache';
 import { deleteProgress, listProgress, loadProgress, saveProgress } from './progress';
 import type { VideoProgress } from './schema';
 import { updateSettings } from './settings';
 
-beforeEach(() => fakeBrowser.reset());
+beforeEach(() => {
+  vi.restoreAllMocks();
+  fakeBrowser.reset();
+});
 
 const progress = (videoId: string, updatedAt: number): VideoProgress => ({
   videoId,
@@ -41,5 +44,22 @@ describe('progress', () => {
     await saveProgress(progress('b', 2));
     await deleteProgress('a');
     expect((await listProgress()).map((p) => p.videoId)).toEqual(['b']);
+  });
+});
+
+describe('saving progress when storage is full (Review Focus #5)', () => {
+  const quota = () => new Error('QUOTA_BYTES quota exceeded');
+
+  it('frees the caption cache and retries, since captions can be fetched again', async () => {
+    await putCachedCaptions('v1', '.en', { events: [] });
+    await putCachedCaptions('v2', '.en', { events: [] });
+    vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValueOnce(quota());
+    await saveProgress(progress('abc', 1));
+    expect(await loadProgress('abc')).toEqual(progress('abc', 1));
+    expect(Object.keys(await fakeBrowser.storage.local.get())).toEqual(['progress:abc']);
+  });
+  it('fails when there is no cache to free', async () => {
+    vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValueOnce(quota());
+    await expect(saveProgress(progress('abc', 1))).rejects.toThrow('QUOTA_BYTES');
   });
 });
