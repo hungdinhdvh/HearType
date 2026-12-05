@@ -28,6 +28,10 @@ const POS_KEYS: Record<string, MessageKey> = {
 };
 const posLabel = (pos: string, t: T) => (POS_KEYS[pos] ? t(POS_KEYS[pos]) : pos);
 
+/** dictionaryapi.dev serves Wiktionary's data, licensed CC BY-SA 3.0, which asks for this credit. */
+const WIKTIONARY_URL = 'https://en.wiktionary.org/wiki/';
+const LICENSE_URL = 'https://creativecommons.org/licenses/by-sa/3.0/';
+
 const ACCENTS: { accent: Accent; label: MessageKey; text: string }[] = [
   { accent: 'uk', label: 'listenUk', text: 'UK' },
   { accent: 'us', label: 'listenUs', text: 'US' },
@@ -156,6 +160,18 @@ export function WordPopup(p: WordPopupProps): JSX.Element {
               </li>
             ))}
           </ul>
+        </div>
+      )}
+      {info && (
+        <div class="dp-popup-source" data-testid="popup-source">
+          {t('dictionarySource')}:{' '}
+          <a href={WIKTIONARY_URL + encodeURIComponent(info.word)} target="_blank" rel="noopener noreferrer">
+            Wiktionary
+          </a>
+          {' · '}
+          <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer">
+            CC BY-SA 3.0
+          </a>
         </div>
       )}
     </div>

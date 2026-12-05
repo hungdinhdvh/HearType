@@ -464,6 +464,15 @@ input[type='range']:focus-visible {
   padding-left: 18px;
 }
 
+.dp-popup-source {
+  margin-top: 8px;
+  color: var(--dp-text-2);
+}
+
+.dp-popup-source a {
+  color: inherit;
+}
+
 .dp-popup-defs em {
   color: var(--dp-text-2);
 }

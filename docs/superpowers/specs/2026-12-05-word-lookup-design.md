@@ -93,6 +93,13 @@ Chỉ khi câu đang luyện **đã xong hoặc đã xem đáp án**, tức là 
 - Chỉ từ được bấm, ở dạng đã bỏ dấu câu, mới được gửi tới dictionaryapi.dev. Câu và bản dịch không rời khỏi máy.
 - Mô tả trên store (khi phát hành) phải ghi điều này.
 
+### Ghi nguồn (bổ sung sau khi người dùng hỏi về dictionaryapi.dev)
+
+- Dữ liệu của dictionaryapi.dev lấy từ Wiktionary, giấy phép CC BY-SA 3.0 (ghi trong trường `license` và `sourceUrls` của mỗi kết quả), nên phải ghi nguồn.
+- Khi tra được từ, cuối popup có dòng "Nguồn: Wiktionary · CC BY-SA 3.0". "Wiktionary" dẫn tới trang của từ mà từ điển trả về (ví dụ dạng gốc), "CC BY-SA 3.0" dẫn tới giấy phép; cả hai mở tab mới.
+- Không tra được hoặc từ không có trong từ điển thì không có dòng này.
+- Mô tả trên store cũng ghi nguồn Wiktionary và giấy phép.
+
 ## Ngoài phạm vi
 
 - Ghi chú ("+ note"), sửa bản dịch, micro (luyện nói), nút Settings của trang mẫu.

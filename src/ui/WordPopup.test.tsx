@@ -175,6 +175,33 @@ describe('WordPopup', () => {
     expect(text(screen.getByTestId('popup-meaning'))).toBe('Nghĩa: cứng');
   });
 
+  it('credits Wiktionary under CC BY-SA, linking to the word and the license', async () => {
+    render(<WordPopup token="hard," t={vi_} service={fakeService()} onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('popup-source')).toBeTruthy());
+    const source = screen.getByTestId('popup-source');
+    expect(text(source)).toBe('Nguồn: Wiktionary · CC BY-SA 3.0');
+    const [wiki, license] = [...source.querySelectorAll('a')];
+    expect(wiki?.getAttribute('href')).toBe('https://en.wiktionary.org/wiki/hard');
+    expect(license?.getAttribute('href')).toBe('https://creativecommons.org/licenses/by-sa/3.0/');
+    for (const a of [wiki!, license!]) {
+      expect(a.getAttribute('target')).toBe('_blank');
+      expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+    }
+  });
+
+  it('links to the base form the dictionary answered with, and credits in English', async () => {
+    render(<WordPopup token="Harder" t={createT('en')} service={fakeService({ lang: 'en' })} onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('popup-source')).toBeTruthy());
+    expect(text(screen.getByTestId('popup-source'))).toBe('Source: Wiktionary · CC BY-SA 3.0');
+    expect(screen.getByTestId('popup-source').querySelector('a')?.getAttribute('href')).toBe('https://en.wiktionary.org/wiki/hard');
+  });
+
+  it('credits no source when the dictionary has nothing', async () => {
+    render(<WordPopup token="hard" t={vi_} service={fakeService({ lookup: async () => 'not-found' })} onClose={vi.fn()} />);
+    await waitFor(() => expect(text(popup())).toContain('Không có trong từ điển'));
+    expect(screen.queryByTestId('popup-source')).toBeNull();
+  });
+
   it('closes from its close button', () => {
     const onClose = vi.fn();
     render(<WordPopup token="hard" t={vi_} service={fakeService()} onClose={onClose} />);
