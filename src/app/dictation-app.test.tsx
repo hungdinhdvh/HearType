@@ -87,6 +87,46 @@ describe('DictationApp', () => {
     await waitFor(() => expect(document.querySelector('#top-row dictation-practice-start')).not.toBeNull());
   });
 
+  it('mounts one start button when two navigation events overlap', async () => {
+    app = new DictationApp({ ctx, bridge: fakeBridge(), port: fakePort(), now: () => 0 });
+    await Promise.all([app.mountStartButton(), app.mountStartButton()]);
+    await waitFor(() => expect(document.querySelectorAll('dictation-practice-start')).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(document.querySelectorAll('dictation-practice-start')).toHaveLength(1);
+  });
+
+  it('waits for the watch page before choosing the layout (fresh tab from the popup)', async () => {
+    document.body.innerHTML = '';
+    app = new DictationApp({ ctx, bridge: fakeBridge(), port: fakePort(), now: () => 0 });
+    await app.onNavigate(VIDEO);
+    const starting = app.start({ autostart: true });
+    await new Promise((r) => setTimeout(r, 20));
+    document.body.innerHTML = PAGE;
+    await starting;
+    expect(document.querySelector('#secondary > dictation-practice-panel')).not.toBeNull();
+    expect(document.querySelectorAll('dictation-practice-panel')).toHaveLength(1);
+  });
+
+  it('mounts a single panel when the layout changes while the panel is still mounting', async () => {
+    document.body.innerHTML = `
+      <ytd-watch-flexy>
+        <div id="movie_player"></div>
+        <div id="secondary"><div id="secondary-inner"></div></div>
+      </ytd-watch-flexy>`;
+    app = new DictationApp({ ctx, bridge: fakeBridge(), port: fakePort(), now: () => 0 });
+    await app.onNavigate(VIDEO);
+    const starting = app.start({ autostart: false });
+    await waitFor(() => expect(document.documentElement.getAttribute('data-dp-layout')).toBe('below'));
+    const flexy = document.querySelector('ytd-watch-flexy')!;
+    flexy.setAttribute('is-two-columns_', '');
+    await waitFor(() => expect(document.documentElement.getAttribute('data-dp-layout')).toBe('side'));
+    flexy.insertAdjacentHTML('beforeend', '<div id="below"></div>');
+    await starting;
+    await new Promise((r) => setTimeout(r, 50));
+    expect(document.querySelectorAll('dictation-practice-panel')).toHaveLength(1);
+    expect(document.querySelector('#secondary > dictation-practice-panel')).not.toBeNull();
+  });
+
   it('opens the panel in the right column, paused at the first sentence', async () => {
     const { port, bridge } = await startApp();
     expect(document.querySelector('#secondary > dictation-practice-panel')).not.toBeNull();

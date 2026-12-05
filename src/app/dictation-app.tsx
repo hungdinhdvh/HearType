@@ -44,6 +44,8 @@ interface Practice {
   layout: Layout | 'hidden';
   notices: NoticeKey[];
   ui: ShadowRootContentScriptUi<HTMLElement> | null;
+  /** The panel mount in progress, so a layout change meanwhile does not mount a second panel. */
+  mounting: Promise<void> | null;
   track: CaptionTrack | null;
   title: string;
   state: SessionState | null;
@@ -64,6 +66,7 @@ const sleep = (ms: number, signal: AbortSignal) =>
 export class DictationApp {
   private videoId: string | null = null;
   private startUi: ShadowRootContentScriptUi<HTMLElement> | null = null;
+  private startMounting: Promise<void> | null = null;
   private startT: T = createT('en');
   private practice: Practice | null = null;
   private readonly player: SentencePlayer;
@@ -74,11 +77,18 @@ export class DictationApp {
 
   // ---------- start button ----------
 
-  async mountStartButton(): Promise<void> {
-    if (this.startUi) return;
+  /** Idempotent, also while a mount is in progress (the first navigation event can overlap the initial one). */
+  mountStartButton(): Promise<void> {
+    if (this.startUi) return Promise.resolve();
+    this.startMounting ??= this.doMountStartButton().finally(() => {
+      this.startMounting = null;
+    });
+    return this.startMounting;
+  }
+
+  private async doMountStartButton(): Promise<void> {
     const settings = await getSettings().catch(() => null);
     this.startT = createT(resolveLang(settings?.uiLanguage ?? 'auto', navigator.language));
-    if (this.startUi) return;
     this.startUi = await createShadowRootUi<HTMLElement>(this.deps.ctx, {
       name: 'dictation-practice-start',
       position: 'inline',
@@ -137,6 +147,7 @@ export class DictationApp {
       layout: 'side',
       notices: ['loading'],
       ui: null,
+      mounting: null,
       track: null,
       title: '',
       state: null,
@@ -149,6 +160,9 @@ export class DictationApp {
     const alive = () => this.practice === p && !signal.aborted;
 
     this.renderStart();
+    // In a fresh tab the watch page may not be stamped yet: its attributes decide the layout.
+    await waitForElement(document, SEL.flexy, READY_TIMEOUT_MS, signal);
+    if (!alive()) return;
     p.layout = this.resolve(p);
     setPageMode(document, { active: true, layout: p.layout });
     this.watchPage(p);
@@ -236,8 +250,16 @@ export class DictationApp {
     return layout === 'below' ? SEL.below : SEL.secondary;
   }
 
-  private async mountPanel(p: Practice): Promise<void> {
-    if (p.layout === 'hidden' || p.ui) return;
+  private mountPanel(p: Practice): Promise<void> {
+    if (p.layout === 'hidden' || p.ui) return Promise.resolve();
+    p.mounting ??= this.doMountPanel(p).finally(() => {
+      p.mounting = null;
+    });
+    return p.mounting;
+  }
+
+  /** Mounts at the anchor of the layout current at mount time, which may differ from the one waited for. */
+  private async doMountPanel(p: Practice): Promise<void> {
     const anchor = await waitForElement(document, this.anchorFor(p.layout), READY_TIMEOUT_MS, p.abort.signal);
     if (!anchor || this.practice !== p) return;
     const ui = await createShadowRootUi<HTMLElement>(this.deps.ctx, {
@@ -255,7 +277,7 @@ export class DictationApp {
     });
     if (this.practice !== p) return ui.remove();
     p.ui = ui;
-    this.tryMount(p);
+    if (p.layout !== 'hidden') this.tryMount(p);
     this.ensureHotkeys(p);
   }
 
