@@ -1,0 +1,189 @@
+import { applyEdits, type SegEdit } from '../captions/edits';
+import type { Sentence, TrackKind, TrackRef } from '../captions/types';
+import { checkAnswer } from '../scoring/check';
+import { letterCount } from '../scoring/mask';
+import type { VideoProgress } from '../storage/schema';
+import type { SentenceProgress, SessionAction, SessionEffect, SessionState } from './types';
+
+type Result = { state: SessionState; effects: SessionEffect[] };
+
+const PERSIST: SessionEffect = { type: 'persist' };
+const unchanged = (state: SessionState): Result => ({ state, effects: [] });
+const isFinished = (p: SentenceProgress | undefined) => p?.status === 'done' || p?.status === 'revealed';
+const tokensOf = (s: Sentence) => s.words.map((w) => w.text);
+
+export function currentSentence(s: SessionState): Sentence {
+  return s.sentences[s.index]!;
+}
+
+/** Moves to sentence `index` and resets the per-sentence UI state. */
+function enter(s: SessionState, index: number): SessionState {
+  const sentence = s.sentences[index]!;
+  return {
+    ...s,
+    index,
+    input: '',
+    lastCheck: null,
+    checkedInput: null,
+    hints: {},
+    answerShown: isFinished(s.progress[sentence.id]),
+  };
+}
+
+function moveTo(s: SessionState, index: number): Result {
+  const state = enter(s, index);
+  return { state, effects: [{ type: 'play', sentence: currentSentence(state) }, PERSIST] };
+}
+
+function withProgress(s: SessionState, id: number, p: SentenceProgress): SessionState {
+  return { ...s, progress: { ...s.progress, [id]: p } };
+}
+
+export function createSession(
+  base: Sentence[],
+  kind: TrackKind,
+  saved?: { progress: Record<number, SentenceProgress>; edits: SegEdit[]; currentSentenceId: number | null },
+): SessionState {
+  const edits = saved?.edits ?? [];
+  const sentences = applyEdits(base, edits);
+  const found = sentences.findIndex((x) => x.id === saved?.currentSentenceId);
+  const s: SessionState = {
+    kind,
+    baseSentences: base,
+    edits,
+    sentences,
+    index: 0,
+    input: '',
+    lastCheck: null,
+    checkedInput: null,
+    answerShown: false,
+    hints: {},
+    progress: saved?.progress ?? {},
+  };
+  return sentences.length ? enter(s, found === -1 ? 0 : found) : s;
+}
+
+function check(s: SessionState): Result {
+  const sentence = currentSentence(s);
+  const prev = s.progress[sentence.id];
+  const result = checkAnswer(tokensOf(sentence), s.input, prev?.ignoredWordIdx ?? []);
+
+  let p: SentenceProgress = prev ?? { status: 'attempted', firstCheckCorrect: 0, firstCheckTotal: 0 };
+  const firstCheck = !isFinished(prev) && p.firstCheckTotal === 0;
+  if (firstCheck) p = { ...p, firstCheckCorrect: result.correctCount, firstCheckTotal: result.totalCount };
+  if (result.allCorrect) p = { ...p, status: p.status === 'revealed' ? 'revealed' : 'done' };
+
+  const state = { ...withProgress(s, sentence.id, p), lastCheck: result, checkedInput: s.input };
+  return { state, effects: [PERSIST] };
+}
+
+function hintTarget(s: SessionState): number {
+  const words = currentSentence(s).words;
+  if (s.lastCheck) return s.lastCheck.statuses.indexOf('wrong');
+  return words.findIndex((w) => letterCount(w.text) > 0);
+}
+
+function rebuild(s: SessionState, edit: SegEdit): SessionState | null {
+  const edits = [...s.edits, edit];
+  const sentences = applyEdits(s.baseSentences, edits);
+  return sentences.length === s.sentences.length ? null : { ...s, edits, sentences };
+}
+
+export function reduce(s: SessionState, a: SessionAction): Result {
+  if (!s.sentences.length) return unchanged(s);
+  const sentence = currentSentence(s);
+  const p = s.progress[sentence.id];
+  const isLast = s.index === s.sentences.length - 1;
+
+  switch (a.type) {
+    case 'input':
+      return unchanged({ ...s, input: a.value });
+
+    case 'enter': {
+      const canAdvance =
+        (s.lastCheck?.allCorrect === true && s.checkedInput === s.input) || (s.answerShown && s.input.trim() === '');
+      if (canAdvance) return isLast ? unchanged(s) : moveTo(s, s.index + 1);
+      if (s.input.trim() === '') return unchanged(s);
+      return check(s);
+    }
+
+    case 'hint': {
+      const idx = hintTarget(s);
+      const word = sentence.words[idx];
+      if (!word) return unchanged(s);
+      const n = Math.min((s.hints[idx] ?? 0) + 1, letterCount(word.text));
+      return unchanged({ ...s, hints: { ...s.hints, [idx]: n } });
+    }
+
+    case 'reveal': {
+      const next: SentenceProgress =
+        p?.status === 'done' ? p : { firstCheckCorrect: 0, firstCheckTotal: 0, ...p, status: 'revealed' };
+      return { state: { ...withProgress(s, sentence.id, next), answerShown: true }, effects: [PERSIST] };
+    }
+
+    case 'skip': {
+      const next: SentenceProgress = isFinished(p)
+        ? p!
+        : { firstCheckCorrect: 0, firstCheckTotal: 0, ...p, status: 'skipped' };
+      const state = withProgress(s, sentence.id, next);
+      return isLast ? { state, effects: [PERSIST] } : moveTo(state, s.index + 1);
+    }
+
+    case 'prev':
+      return s.index > 0 ? moveTo(s, s.index - 1) : unchanged(s);
+
+    case 'goto':
+      return Number.isInteger(a.index) && a.index >= 0 && a.index < s.sentences.length
+        ? moveTo(s, a.index)
+        : unchanged(s);
+
+    case 'ignoreWord': {
+      if (s.lastCheck?.statuses[a.wordIdx] !== 'wrong' || s.checkedInput === null) return unchanged(s);
+      const base = p ?? { status: 'attempted' as const, firstCheckCorrect: 0, firstCheckTotal: 0 };
+      const ignoredWordIdx = [...(base.ignoredWordIdx ?? []), a.wordIdx].sort((x, y) => x - y);
+      const result = checkAnswer(tokensOf(sentence), s.checkedInput, ignoredWordIdx);
+      let next: SentenceProgress = { ...base, ignoredWordIdx };
+      if (result.allCorrect && next.status !== 'revealed') next = { ...next, status: 'done' };
+      return { state: { ...withProgress(s, sentence.id, next), lastCheck: result }, effects: [PERSIST] };
+    }
+
+    case 'merge': {
+      if (isLast) return unchanged(s);
+      const rebuilt = rebuild(s, { op: 'merge', sentenceId: sentence.id });
+      if (!rebuilt) return unchanged(s);
+      const progress = { ...s.progress };
+      delete progress[sentence.id];
+      delete progress[s.sentences[s.index + 1]!.id];
+      return { state: enter({ ...rebuilt, progress }, s.index), effects: [PERSIST] };
+    }
+
+    case 'split': {
+      if (!isFinished(p) || !Number.isInteger(a.atWordIdx) || a.atWordIdx < 1 || a.atWordIdx >= sentence.words.length) {
+        return unchanged(s);
+      }
+      const rebuilt = rebuild(s, { op: 'split', sentenceId: sentence.id, atWordIdx: a.atWordIdx });
+      if (!rebuilt) return unchanged(s);
+      const half: SentenceProgress = { status: p!.status, firstCheckCorrect: 0, firstCheckTotal: 0 };
+      const rightId = rebuilt.sentences[s.index + 1]!.id;
+      const progress = { ...s.progress, [sentence.id]: half, [rightId]: { ...half } };
+      return { state: enter({ ...rebuilt, progress }, s.index), effects: [PERSIST] };
+    }
+  }
+}
+
+export function toVideoProgress(
+  s: SessionState,
+  meta: { videoId: string; title: string; track: TrackRef },
+  now: number,
+): VideoProgress {
+  return {
+    videoId: meta.videoId,
+    title: meta.title,
+    track: { languageCode: meta.track.languageCode, kind: meta.track.kind, vssId: meta.track.vssId },
+    sentenceCount: s.sentences.length,
+    currentSentenceId: s.sentences[s.index]?.id ?? null,
+    sentences: s.progress,
+    segmentationEdits: s.edits,
+    updatedAt: now,
+  };
+}
