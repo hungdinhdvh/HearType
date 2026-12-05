@@ -53,7 +53,7 @@ Chỉ khi câu đang luyện **đã xong hoặc đã xem đáp án**, tức là 
 └──────────────────────────────┘
 ```
 
-- **Tiêu đề:** từ đã bỏ dấu câu, viết thường (trừ "I" và tên riêng viết hoa giữa câu thì giữ nguyên). Bên cạnh là các loại từ theo thứ tự trong từ điển (tối đa 3), dịch theo ngôn ngữ giao diện. Không chỉ lấy loại từ đầu tiên: với "hard", nghĩa đầu tiên trong từ điển là danh từ ("bãi để kéo thuyền lên"), dễ gây hiểu lầm.
+- **Tiêu đề:** từ đúng như trong câu, đã bỏ dấu câu ở hai đầu (giữ chữ hoa, nên tên riêng vẫn viết hoa). Từ điển được tra bằng dạng viết thường, riêng "I" giữ nguyên. Bên cạnh là các loại từ theo thứ tự trong từ điển (tối đa 3), dịch theo ngôn ngữ giao diện. Không chỉ lấy loại từ đầu tiên: với "hard", nghĩa đầu tiên trong từ điển là danh từ ("bãi để kéo thuyền lên"), dễ gây hiểu lầm.
 - **🔊 UK / 🔊 US:**
   - Đọc từ bằng `speechSynthesis`, giọng en-GB hoặc en-US.
   - Chọn giọng theo thứ tự: giọng Google, rồi các giọng tự nhiên đã biết (Daniel, Samantha, Alex, Microsoft …), rồi giọng bất kỳ của vùng đó không nằm trong danh sách giọng "vui".
