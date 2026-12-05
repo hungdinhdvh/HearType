@@ -5,6 +5,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { AD_POLL_MS, type PlayerPort } from '../player/video-port';
 import { loadProgress, saveProgress } from '../storage/progress';
 import { updateSettings } from '../storage/settings';
+import { fakeLookupService } from '../ui/test-utils';
 import type { MainBridge } from '../youtube/bridge-client';
 import type { CapturedTimedtext, PlayerInfo } from '../youtube/bridge-protocol';
 import { DictationApp } from './dictation-app';
@@ -383,6 +384,34 @@ describe('DictationApp', () => {
     await app.stop();
     expect(port.setPlaybackRate).not.toHaveBeenCalled();
     expect(bridge.setRate).not.toHaveBeenCalled();
+  });
+
+  it('looks up a word of a finished sentence and stops speaking on stop', async () => {
+    const lookup = fakeLookupService('en');
+    app = new DictationApp({ ctx, bridge: fakeBridge(), port: fakePort(), now: () => 0, lookup });
+    await app.onNavigate(VIDEO);
+    await app.start({ autostart: false });
+    const root = panelRoot()!;
+    expect(root.querySelectorAll('.dp-word-lookup')).toHaveLength(0);
+
+    fireEvent.input(root.querySelector('textarea')!, { target: { value: 'one two three' } });
+    fireEvent.click([...root.querySelectorAll('button')].find((b) => b.textContent === 'Check')!);
+    const one = [...root.querySelectorAll<HTMLButtonElement>('.dp-word-lookup')].find((b) => b.textContent === 'One')!;
+    fireEvent.click(one);
+    expect(root.querySelector('[data-testid=word-popup]')).not.toBeNull();
+    expect(lookup.lookup).toHaveBeenCalledWith('One');
+    await waitFor(() => expect(root.querySelector('[data-testid=popup-ipa]')).not.toBeNull());
+
+    await app.stop();
+    expect(lookup.speech.stop).toHaveBeenCalled();
+  });
+
+  it('builds its own lookup service when none is given', async () => {
+    await startApp();
+    const root = panelRoot()!;
+    fireEvent.input(root.querySelector('textarea')!, { target: { value: 'one two three' } });
+    fireEvent.click([...root.querySelectorAll('button')].find((b) => b.textContent === 'Check')!);
+    expect([...root.querySelectorAll('.dp-word-lookup')].map((b) => b.textContent)).toEqual(['One', 'two', 'three.']);
   });
 
   it('moves the panel below the video in theater mode', async () => {

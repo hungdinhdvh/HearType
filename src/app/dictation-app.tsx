@@ -5,7 +5,11 @@ import { segment } from '../captions/segment';
 import { selectTrack, toCaptionTrack } from '../captions/select-track';
 import { loadCaptions } from '../captions/source';
 import type { CaptionTrack } from '../captions/types';
-import { createT, resolveLang, type T } from '../i18n';
+import { createT, resolveLang, type Lang, type T } from '../i18n';
+import { lookupWord } from '../lookup/dictionary';
+import type { LookupService } from '../lookup/service';
+import { createSpeechPort, type SpeechPort } from '../lookup/speech';
+import { createTranslatorPort, type TranslatorPort } from '../lookup/translator';
 import { SentencePlayer } from '../player/sentence-player';
 import { waitWhileAd, type PlayerPort } from '../player/video-port';
 import { installHotkeys, type HotkeyCommand } from '../session/hotkeys';
@@ -13,6 +17,7 @@ import { reconcileProgress } from '../session/reconcile';
 import { createSession, currentSentence, reduce, toVideoProgress } from '../session/reducer';
 import type { SessionAction, SessionState } from '../session/types';
 import { getCachedCaptions, putCachedCaptions } from '../storage/caption-cache';
+import { createDictionaryCache, type DictionaryCache } from '../storage/dictionary-cache';
 import { loadProgress, saveProgress } from '../storage/progress';
 import type { Layout, PlaybackRate, Settings } from '../storage/schema';
 import { getSettings, updateSettings } from '../storage/settings';
@@ -30,6 +35,8 @@ export interface DictationAppDeps {
   bridge: MainBridge;
   port: PlayerPort;
   now(): number;
+  /** Word lookup and sentence translation; built from the browser's own pieces when not given (tests give a fake). */
+  lookup?: LookupService;
 }
 
 /** How long to wait for the watch page and the player to be ready (autostart opens a fresh tab). */
@@ -55,6 +62,7 @@ interface Practice {
   cleanups: (() => void)[];
   /** The video's speed before practice changed it, put back on stop; null until the practice speed is applied. */
   restoreRate: number | null;
+  lookup: LookupService;
 }
 
 const sleep = (ms: number, signal: AbortSignal) =>
@@ -169,11 +177,12 @@ export class DictationApp {
     if (this.practice || this.videoId !== videoId) return;
 
     const s = settings ?? { layout: 'side' as const, playbackRate: 1 as const, uiLanguage: 'auto' as const };
+    const lang = resolveLang(s.uiLanguage, navigator.language);
     const p: Practice = {
       videoId,
       abort: new AbortController(),
       settings: s,
-      t: createT(resolveLang(s.uiLanguage, navigator.language)),
+      t: createT(lang),
       layout: 'side',
       notices: ['loading'],
       ui: null,
@@ -185,6 +194,7 @@ export class DictationApp {
       hotkeys: null,
       cleanups: [],
       restoreRate: null,
+      lookup: this.lookupService(lang),
     };
     this.practice = p;
     const signal = p.abort.signal;
@@ -266,6 +276,7 @@ export class DictationApp {
     this.practice = null;
     p.abort.abort();
     this.player.cancel();
+    p.lookup.speech.stop();
     p.hotkeys?.();
     p.cleanups.forEach((f) => f());
     p.ui?.remove();
@@ -279,6 +290,25 @@ export class DictationApp {
       this.deps.bridge.restoreCaptions(),
       rate !== null ? this.deps.bridge.setRate(rate) : null,
     ]);
+  }
+
+  /** One dictionary cache, translator and voice list per page: a sentence translated once is not translated again. */
+  private lookupParts: { cache: DictionaryCache; translator: TranslatorPort; speech: SpeechPort } | null = null;
+
+  private lookupService(lang: Lang): LookupService {
+    if (this.deps.lookup) return this.deps.lookup;
+    const parts = (this.lookupParts ??= {
+      cache: createDictionaryCache(),
+      // Chrome 138+ exposes Translator on the global object; older Chrome has none and the port says 'unavailable'.
+      translator: createTranslatorPort(globalThis as { Translator?: unknown }),
+      speech: createSpeechPort(window),
+    });
+    return {
+      lang,
+      lookup: (token) => lookupWord(token, { fetch: (url) => window.fetch(url), cache: parts.cache }),
+      translator: parts.translator,
+      speech: parts.speech,
+    };
   }
 
   // ---------- panel ----------
@@ -375,7 +405,7 @@ export class DictationApp {
         clock={this.clock}
         rate={p.settings.playbackRate}
         resume={p.resume}
-        lookup={null}
+        lookup={p.lookup}
         dispatch={(a) => this.dispatch(p, a)}
         onTogglePlay={() => this.togglePlay(p)}
         onSeek={(ms) => this.seek(p, ms)}
