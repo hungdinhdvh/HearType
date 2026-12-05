@@ -79,6 +79,19 @@ Khi YouTube đổi định dạng và cần lấy lại fixture:
 - [ ] Gõ `k`, `f`, `m`, `j`, `l`, phím cách trong ô gõ: video không bị điều khiển.
 - [ ] Gõ trong ô tìm kiếm của YouTube khi đang luyện: `Ctrl` và `Alt + .` không kích hoạt.
 
+### Tra từ và dịch câu
+
+- [ ] Trước khi xong câu (chưa đúng hết, chưa xem đáp án): không từ nào bấm được, không có dòng dịch.
+- [ ] Đúng hết hoặc xem đáp án: mọi từ có chữ cái có gạch chân chấm và bấm được; số và dấu gạch (`42`, `—`) thì không. Đang ở chế độ "Tách câu", bấm khoảng giữa hai từ vẫn tách câu.
+- [ ] Bấm "hard": popup ngay dưới từ, không tràn ra ngoài khung, gồm tiêu đề "hard", "danh từ, tính từ, trạng từ", nút 🔊 UK / 🔊 US, dòng IPA (ví dụ `/hɑːd/ · US /hɑɹd/`) và "Nghĩa: …". Bấm "London," thì tiêu đề là "London" (viết hoa, không dấu phẩy).
+- [ ] 🔊 UK đọc bằng giọng Anh-Anh tự nhiên (trên Mac là Daniel), 🔊 US bằng giọng Anh-Mỹ; không bao giờ là giọng "vui" (Bubbles, Bells, Zarvox…). Bấm lại thì đọc lại từ đầu. Máy không có giọng của vùng nào thì nút đó mờ.
+- [ ] Popup đóng khi bấm Esc, bấm ra ngoài, bấm ✕, hoặc chuyển câu; bấm từ khác thì popup chuyển sang từ đó.
+- [ ] Lần đầu (gói tiếng Việt chưa có): dưới câu có nút "Dịch câu"; bấm thì hiện "Đang tải gói tiếng Việt…" rồi bản dịch, kèm "Dịch bằng Chrome (trên máy)". Câu sau tự dịch, không cần bấm. Quay lại câu cũ thì bản dịch hiện ngay.
+- [ ] Từ không có trong từ điển (ví dụ "your"): popup ghi "Không có trong từ điển", vẫn có nút nghe và nghĩa.
+- [ ] Tắt mạng rồi bấm một từ chưa tra bao giờ: "Không tra được, kiểm tra kết nối mạng"; nút nghe vẫn dùng được. Bật mạng, bấm lại: tra được. Từ đã tra trước đó vẫn hiện khi mất mạng.
+- [ ] Đổi ngôn ngữ giao diện sang English: popup hiện định nghĩa tiếng Anh theo từng loại từ (`adjective — …`), không có dòng dịch câu, không có nút "Dịch câu".
+- [ ] Tab Network: chỉ có request tới `api.dictionaryapi.dev/api/v2/entries/en/<từ>` khi bấm từ; không có request nào chứa cả câu hay bản dịch.
+
 ### Trang YouTube
 
 - [ ] Chuyển sang video khác bằng một link trong trang (SPA): khung cũ đóng, nút "Luyện chép" của video mới hoạt động.
