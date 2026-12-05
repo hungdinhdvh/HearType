@@ -31,7 +31,7 @@
 - **Giá trị cố định từ spec:**
   - Dừng tại `endMs + 200ms`, bắt đầu tại `startMs − 100ms`.
   - Tốc độ phát: `0.5 | 0.75 | 1`.
-  - Chia câu: `maxWords 25`, `maxDurationMs 12000`, `minWords 3`, khoảng ngừng của phụ đề tự động `600ms`.
+  - Chia câu: `maxWords 25`, `maxDurationMs 12000`, `minWords 3`, khoảng ngừng giữa hai từ (khi có mốc từng từ) `600ms`. Cách chia được chọn theo dữ liệu (dấu câu, mốc từng từ), **không theo `kind` của track** (spec mục 5.3).
   - Ngưỡng khớp câu khi đổi track: `500ms`.
   - Ảnh thu nhỏ: `https://i.ytimg.com/vi/<id>/mqdefault.jpg`.
 - **Phím tắt:**
@@ -40,12 +40,13 @@
   - `Alt + .` / `Alt + ,`: câu sau / câu trước, nhận theo `KeyboardEvent.code`.
 - **Lời trên giao diện** lấy từ `src/i18n`, không viết cứng trong code. Ngôn ngữ `vi` và `en`, ngôn ngữ khác thì dùng `en`.
 - **Không thu thập số liệu sử dụng.** Không gọi mạng ngoài `www.youtube.com` và `i.ytimg.com`.
+- **Lấy phụ đề:** chỉ từ request của trình phát hoặc tải lại đúng URL đã bắt được (đổi `fmt=json3`). Không gọi `baseUrl`. URL có `tlang` luôn bị loại. Không thêm cờ hay kỹ thuật nào để né cơ chế chống bot của YouTube.
 - **Test đặt cạnh code** (`*.test.ts(x)`). Chạy bằng `npm test`. Kiểm tra kiểu bằng `npm run typecheck`.
 
 ## Review Focus
 
 1. **Dấu nháy cong, khoảng trắng thừa, xuống dòng, chữ hoa, phần gõ rỗng hoặc chỉ có dấu câu:** `don’t` = `dont` = `don't`. Phần gõ rỗng không được ghi nhận là lần kiểm tra đầu. Test ở Task 5 và Task 6.
-2. **Phụ đề hỏng hoặc lạ:** event thiếu `dDurationMs` hay `segs`, `utf8` rỗng, event chỉ có `[Music]`, thứ tự thời gian lộn xộn. Không được crash, và mọi từ phải có `startMs ≤ endMs`. Test ở Task 2.
+2. **Phụ đề hỏng hoặc lạ:** event thiếu `dDurationMs` hay `segs`, `utf8` rỗng, event chỉ có `[Music]`, thứ tự thời gian lộn xộn, event theo dòng và theo từng từ trộn trong cùng một track. Không được crash, và mọi từ phải có `startMs ≤ endMs`. Test ở Task 2.
 3. **Video dài 1–3 giờ (hơn 2000 câu):** danh sách câu chỉ render một cửa sổ, tối đa 120 dòng. Chia câu 3 giờ phụ đề tự động mất dưới 1 giây. Test ở Task 3 và Task 13.
 4. **Chuyển video khi phụ đề đang tải:** kết quả của video cũ phải bị bỏ qua (dùng AbortSignal). Test ở Task 9.
 5. **Bộ nhớ đầy hoặc ghi lỗi:** bộ đệm phụ đề giữ tối đa 50 mục (bỏ mục lâu không dùng nhất). Lỗi khi lưu tiến độ không làm hỏng phiên luyện mà hiện thông báo `saveFailed`. Test ở Task 7 và Task 14.
@@ -169,7 +170,7 @@ git add -A && git commit -m "chore: scaffold WXT project, caption capture spike 
 export type TrackKind = 'manual' | 'asr';
 export interface TrackRef { languageCode: string; kind: TrackKind; vssId: string }
 export interface CaptionTrack extends TrackRef { baseUrl: string; name: string }
-export interface TimedWord { text: string; startMs: number; endMs: number; cueStart: boolean }
+export interface TimedWord { text: string; startMs: number; endMs: number; cueStart: boolean; precise: boolean } // precise: mốc lấy từ tOffsetMs
 export interface Sentence { id: number; startMs: number; endMs: number; text: string; words: TimedWord[] }
 export interface Json3Seg { utf8?: string; tOffsetMs?: number }
 export interface Json3Event { tStartMs?: number; dDurationMs?: number; aAppend?: number; segs?: Json3Seg[] }
@@ -179,25 +180,33 @@ export interface Json3 { events?: Json3Event[] }
 - Produces (`json3.ts`):
   - `cleanCaptionLine(line: string): string`
   - `isNonSpeechToken(token: string): boolean`
-  - `parseJson3(data: Json3, kind: TrackKind): TimedWord[]`
+  - `parseJson3(data: Json3): TimedWord[]`. Mỗi event được xử lý theo dữ liệu của chính nó, không theo loại phụ đề (xem spec mục 5.3, bản sửa sau thử nghiệm).
   - `ASR_WORD_MS_BASE = 150`, `ASR_WORD_MS_PER_CHAR = 60`
 
 - [ ] **Step 1: Viết test hỏng**
   - `cleanCaptionLine`:
     - `'>> JOHN: Hello [Music] there (laughs) ♪'` → `'Hello there'`;
-    - `'- I said no.'` → `'I said no.'`.
-  - `isNonSpeechToken`: `'[Music]'` → `true`, `'♪♪'` → `true`, `'music'` → `false`.
-  - `parseJson3` với phụ đề do người làm, event `{tStartMs:1000,dDurationMs:2000,segs:[{utf8:'Hi there\nfriend.'}]}`:
-    - kết quả là 3 từ `['Hi','there','friend.']`;
+    - `'- I said no.'` → `'I said no.'`;
+    - `'>> from'` → `'from'`;
+    - `'(Audience) Good.'` → `'Good.'`.
+  - `isNonSpeechToken`: `'[Music]'` → `true`, `'[music]'` → `true`, `'♪♪'` → `true`, `'music'` → `false`.
+  - **Event theo dòng** (không có `tOffsetMs`), ví dụ `{tStartMs:1000,dDurationMs:2000,segs:[{utf8:'Hi there\nfriend.'}]}`:
+    - kết quả là 3 từ `['Hi','there','friend.']`, tất cả có `precise === false`;
     - `words[0].startMs === 1000`, `words[0].cueStart === true`, `words[1].cueStart === false`;
     - `words[2].endMs === 3000`;
     - thời gian tăng dần, chia theo độ dài ký tự.
-  - `parseJson3` với phụ đề tự động, event `{tStartMs:500,dDurationMs:3000,segs:[{utf8:'so'},{utf8:' today',tOffsetMs:300},{utf8:'[Music]',tOffsetMs:900}]}` cộng một event `aAppend:1` có seg `'\n'`:
-    - kết quả là 2 từ;
+  - **Event theo dòng chồng lên event sau** (`{tStartMs:0,dDurationMs:5000,…}` rồi `{tStartMs:3000,…}`): từ cuối của event đầu có `endMs ≤ 3000`. Thời gian của event được cắt tại `tStartMs` của event có chữ kế tiếp.
+  - **Event theo từng từ:** `{tStartMs:500,dDurationMs:3000,segs:[{utf8:'so'},{utf8:' today',tOffsetMs:300},{utf8:' [music]',tOffsetMs:900}]}` cộng một event `aAppend:1` có seg `'\n'`:
+    - kết quả là 2 từ, cả hai có `precise === true`;
     - `words[1].startMs === 800`;
     - `words[0].endMs === Math.min(800, 500 + 150 + 60*2)`.
+  - Seg theo từng từ có tiền tố người nói (`{utf8:'>> and'}`) cho ra từ `'and'`.
+  - Fixture:
+    - `iG9CE55wbtY.asr.json` và `68w4SCbKwLo.asr.json`: ≥ 90% số từ có `precise === true`;
+    - `M_RcV4WSc3k.asr.json` và hai fixture `manual`: không có từ nào `precise`.
   - **Review Focus #2:**
     - các event thiếu `dDurationMs`, thiếu `segs`, có `utf8:''`, hoặc có `tStartMs` lộn xộn không làm crash;
+    - một track trộn event theo dòng và event theo từng từ: `precise` đúng theo từng event;
     - kết quả được sắp xếp theo `startMs`;
     - mọi từ có `startMs <= endMs`.
   - Với mỗi fixture trong `tests/fixtures/captions`: `parseJson3` trả về hơn 50 từ và không có từ nào khớp `isNonSpeechToken`.
@@ -205,11 +214,16 @@ export interface Json3 { events?: Json3Event[] }
 - [ ] **Step 2: Chạy test và xác nhận hỏng.** `npx vitest run src/captions/json3.test.ts`, kỳ vọng FAIL vì chưa có module.
 
 - [ ] **Step 3: Cài đặt.**
-  - Phụ đề do người làm: nối `utf8` của các seg, tách theo `\n`, chạy `cleanCaptionLine`, tách từ theo khoảng trắng. Chia khoảng `[tStartMs, tStartMs + (dDurationMs ?? 0)]` theo `(độ dài từ + 1)`.
-  - Phụ đề tự động: bỏ các event có `aAppend`. Mỗi seg là một từ:
+  - **Chung:**
+    - bỏ các event có `aAppend` hoặc không có `segs`;
+    - thời điểm kết thúc hiệu lực của một event là `min(tStartMs + (dDurationMs ?? 0), tStartMs của event có chữ kế tiếp)`.
+  - **Event có ít nhất một seg mang `tOffsetMs`:** mỗi seg là một từ, sau khi chạy `cleanCaptionLine` và bỏ phần rỗng.
     - `startMs = tStartMs + (tOffsetMs ?? 0)`;
-    - `endMs = min(start của từ kế tiếp, tStartMs + dDurationMs, startMs + ASR_WORD_MS_BASE + ASR_WORD_MS_PER_CHAR × số chữ cái)`;
-    - `cueStart` là `true` với seg đầu tiên của mỗi event.
+    - `endMs = min(start của từ kế tiếp, kết thúc hiệu lực của event, startMs + ASR_WORD_MS_BASE + ASR_WORD_MS_PER_CHAR × số chữ cái)`;
+    - `precise = true`, `cueStart` là `true` với từ đầu tiên của event.
+  - **Event còn lại:** nối `utf8` của các seg, tách theo `\n`, chạy `cleanCaptionLine`, tách từ theo khoảng trắng.
+    - chia khoảng `[tStartMs, kết thúc hiệu lực]` theo `(độ dài từ + 1)`;
+    - `precise = false`.
 
 - [ ] **Step 4: Chạy test và xác nhận PASS.**
 
@@ -226,48 +240,65 @@ export interface Json3 { events?: Json3Event[] }
 
 **Interfaces:**
 
-- Consumes: `TimedWord`, `Sentence`, `TrackKind` (Task 2).
+- Consumes: `TimedWord`, `Sentence` (Task 2).
 - Produces:
 
 ```ts
-export interface SegmentOptions { maxWords: number; maxDurationMs: number; minWords: number; longPauseMs: number; asrPauseMs: number }
-export const DEFAULT_SEGMENT_OPTIONS: SegmentOptions = { maxWords: 25, maxDurationMs: 12000, minWords: 3, longPauseMs: 1500, asrPauseMs: 600 };
+export interface SegmentOptions { maxWords: number; maxDurationMs: number; minWords: number; longPauseMs: number; pauseMs: number; punctuatedEveryWords: number }
+export const DEFAULT_SEGMENT_OPTIONS: SegmentOptions = { maxWords: 25, maxDurationMs: 12000, minWords: 3, longPauseMs: 1500, pauseMs: 600, punctuatedEveryWords: 30 };
+export type SegmentStrategy = 'punctuation' | 'pause' | 'cue';
 export function isSentenceEnd(token: string): boolean;
-export function buildSentence(words: TimedWord[], kind: TrackKind): Sentence; // id = startMs; asr: viết hoa chữ đầu
-export function segment(words: TimedWord[], kind: TrackKind, opts?: Partial<SegmentOptions>): Sentence[];
+export function chooseStrategy(words: TimedWord[], opts?: Partial<SegmentOptions>): SegmentStrategy;
+export function buildSentence(words: TimedWord[]): Sentence; // id = startMs, text = nối các từ bằng khoảng trắng
+export function segment(words: TimedWord[], opts?: Partial<SegmentOptions>): Sentence[];
 // edits.ts
 export type SegEdit = { op: 'merge'; sentenceId: number } | { op: 'split'; sentenceId: number; atWordIdx: number };
-export function applyEdits(sentences: Sentence[], edits: SegEdit[], kind: TrackKind): Sentence[];
+export function applyEdits(sentences: Sentence[], edits: SegEdit[]): Sentence[];
 ```
+
+**`chooseStrategy`:**
+
+- `'punctuation'` khi `số từ thỏa isSentenceEnd × punctuatedEveryWords ≥ tổng số từ`;
+- nếu không, `'pause'` khi ≥ 80% số từ có `precise`;
+- còn lại là `'cue'`.
 
 **Thuật toán `segment`** (đúng thứ tự):
 
-1. **Cắt chính.**
-   - Phụ đề do người làm: cắt sau từ thỏa `isSentenceEnd`.
-   - Phụ đề tự động: cắt khi `next.startMs − cur.endMs > asrPauseMs`.
+1. **Cắt chính** theo chiến lược:
+   - `punctuation`: cắt sau từ thỏa `isSentenceEnd`;
+   - `pause`: cắt khi `next.startMs − cur.endMs > pauseMs`;
+   - `cue`: cắt trước mỗi từ có `cueStart`.
 2. **Ép độ dài tối đa (đệ quy).** Câu vượt `maxWords` hoặc `maxDurationMs` thì cắt tiếp tại điểm cắt tốt nhất. Chỉ xét điểm cắt để lại ít nhất `minWords` từ ở mỗi bên, nếu có điểm như vậy. Thứ tự ưu tiên:
-   - với phụ đề do người làm: từ kết thúc bằng `,` gần giữa câu nhất, rồi `cueStart` gần giữa nhất, cuối cùng là chính giữa;
-   - với phụ đề tự động: khoảng ngừng lớn nhất.
+   1. từ kết thúc bằng `,` gần giữa câu nhất;
+   2. nếu các từ có `precise`, khoảng ngừng lớn nhất;
+   3. `cueStart` gần giữa câu nhất;
+   4. chính giữa câu.
 3. **Ghép câu ngắn.** Câu có ít hơn `minWords` từ được ghép vào câu kề có khoảng ngừng nhỏ hơn. Không ghép nếu cả hai khoảng ngừng đều lớn hơn `longPauseMs`.
-4. **Bảo đảm `id` tăng nghiêm ngặt.** Nếu trùng thì cộng 1ms.
+4. **Viết hoa chữ đầu câu** khi chiến lược khác `punctuation`: sửa `text` của từ đầu tiên (trên bản sao) trước khi gọi `buildSentence`.
+5. **Bảo đảm `id` tăng nghiêm ngặt.** Nếu trùng thì cộng 1ms.
 
 - [ ] **Step 1: Viết test hỏng**
   - `isSentenceEnd`:
     - `true` với `'life.'`, `'why?'`, `'no!"'`, `'end.)'`;
     - `false` với `'Mr.'`, `'Dr.'`, `'U.S.'`, `'e.g.'`, `'i.e.'`, `'vs.'`, `'St.'`, `'3.5'`, `'well...'`, `'so…'`, `'word'`.
-  - Phụ đề do người làm, các từ `"Hello Mr. Smith. How are you? I am fine."`, mỗi từ cách nhau 300ms:
+  - `chooseStrategy` trên fixture:
+    - hai fixture `manual`, `M_RcV4WSc3k.asr.json` và `68w4SCbKwLo.asr.json` → `'punctuation'`;
+    - `iG9CE55wbtY.asr.json` → `'pause'`.
+  - `chooseStrategy` trên 40 từ không dấu câu, `precise=false` → `'cue'`.
+  - Chiến lược `punctuation`: các từ `"Hello Mr. Smith. How are you? I am fine."`, mỗi từ cách nhau 300ms:
     - kết quả là 3 câu `["Hello Mr. Smith.", "How are you?", "I am fine."]`;
     - `id` bằng `startMs` của từ đầu câu.
   - Câu dài 40 từ, có dấu phẩy ở từ thứ 18: tách thành hai câu tại từ đó.
-  - Phụ đề tự động `"so today i want"` và `"to talk about it"` cách nhau 900ms: ra 2 câu, câu đầu có `text === 'So today i want'`.
+  - Chiến lược `pause`: các từ `precise` `"so today i want"` và `"to talk about it"`, cách nhau 900ms: ra 2 câu, câu đầu có `text === 'So today i want'`.
+  - Chiến lược `cue`: 3 cue, mỗi cue 5 từ không dấu câu, `precise=false`, liền nhau: ra 3 câu, mỗi câu viết hoa chữ đầu.
   - Câu 2 từ cách câu trước 200ms và cách câu sau 2000ms: được ghép vào câu trước.
-  - **Review Focus #3:** 3 giờ phụ đề tự động tổng hợp (khoảng 30.000 từ, cứ 12 từ có một khoảng ngừng 700ms):
+  - **Review Focus #3:** 3 giờ phụ đề tổng hợp có `precise` (khoảng 30.000 từ, cứ 12 từ có một khoảng ngừng 700ms):
     - `segment` chạy dưới 1000ms;
     - mọi câu có ≤ 25 từ và kéo dài ≤ 12000ms.
   - Với các fixture:
     - không có câu rỗng, `id` tăng nghiêm ngặt;
-    - với fixture phụ đề do người làm, ≥ 80% câu thỏa `isSentenceEnd(từ cuối)`;
-    - với fixture phụ đề tự động, mọi câu ≤ 12000ms.
+    - với các fixture thuộc chiến lược `punctuation`, ≥ 80% câu thỏa `isSentenceEnd(từ cuối)`;
+    - mọi câu kéo dài ≤ 12000ms.
   - `applyEdits`:
     - `merge` câu `id=A` với câu sau: số câu giảm 1, `text` là hai câu nối lại, `id` vẫn là `A`;
     - `split` tại `atWordIdx=2`: ra 2 câu, câu sau có `id = words[2].startMs`;
@@ -275,7 +306,7 @@ export function applyEdits(sentences: Sentence[], edits: SegEdit[], kind: TrackK
 
 - [ ] **Step 2: Chạy và xác nhận FAIL.**
 
-- [ ] **Step 3: Cài đặt** `segment.ts` và `edits.ts` theo thuật toán trên. Sau khi chạy với fixture, được phép tinh chỉnh `asrPauseMs` và hai hằng `ASR_WORD_MS_*`. Ghi lý do tinh chỉnh vào README của fixtures.
+- [ ] **Step 3: Cài đặt** `segment.ts` và `edits.ts` theo thuật toán trên. Sau khi chạy với fixture, được phép tinh chỉnh `pauseMs`, `punctuatedEveryWords` và hai hằng `ASR_WORD_MS_*`. Ghi lý do tinh chỉnh vào README của fixtures.
 
 - [ ] **Step 4: Chạy và xác nhận PASS.**
 
@@ -298,7 +329,10 @@ export function applyEdits(sentences: Sentence[], edits: SegEdit[], kind: TrackK
 export interface RawCaptionTrack { baseUrl: string; languageCode: string; kind?: string; vssId: string; name?: { simpleText?: string; runs?: { text: string }[] } }
 export function toCaptionTrack(raw: RawCaptionTrack): CaptionTrack; // kind: raw.kind === 'asr' ? 'asr' : 'manual'
 export type TrackWarning = 'notEnglishAudio';
-export function selectTrack(tracks: CaptionTrack[]): { track: CaptionTrack | null; warning: TrackWarning | null };
+export function originalLanguage(tracks: CaptionTrack[], audioTrackIds: string[]): string | null;
+// id kết thúc '.4' → phần ngôn ngữ trước dấu '.'; nếu không có, đúng một track asr → languageCode của nó; còn lại null
+export function selectTrack(tracks: CaptionTrack[], audioTrackIds?: string[]): { track: CaptionTrack | null; warning: TrackWarning | null };
+// warning khi originalLanguage(...) khác null và không bắt đầu bằng 'en'
 ```
 
 - [ ] **Step 1: Viết test hỏng**
@@ -306,7 +340,10 @@ export function selectTrack(tracks: CaptionTrack[]): { track: CaptionTrack | nul
   - Có `[manual en-GB, manual en-US]`: chọn `en-US`.
   - Có `[manual en-AU]`: chọn `en-AU`.
   - Chỉ có `[asr en]`: chọn track đó, `warning` là `null`.
-  - Có `[asr ko, manual en]`: chọn `manual en`, `warning` là `'notEnglishAudio'`.
+  - Có `[asr ko, manual en]`, không có audio track: chọn `manual en`, `warning` là `'notEnglishAudio'`.
+  - Video lồng tiếng tự động `[asr ar, asr en, asr fr]` với audio `['ar.10','en-US.4','fr-FR.10']`: chọn `asr en`, `warning` là `null`.
+  - Cùng các track đó nhưng không có audio track: `warning` là `null` (có nhiều track asr nên không xác định được).
+  - Có `[manual en]` với audio `['ko.4']`: `warning` là `'notEnglishAudio'`.
   - Có `[manual fr]`: `track` là `null`.
   - Track có `baseUrl` chứa `tlang=` thì luôn bị loại.
   - `toCaptionTrack` lấy `name` từ `simpleText`, nếu không có thì nối `runs`.
@@ -575,7 +612,7 @@ export function putCachedCaptions(videoId: string, vssId: string, json3: Json3):
 // bridge-protocol.ts
 export const BRIDGE_CHANNEL = 'dictation-practice/v1';
 export interface CapturedTimedtext { url: string; body: string }
-export interface PlayerInfo { videoId: string; title: string; captionTracks: RawCaptionTrack[] }
+export interface PlayerInfo { videoId: string; title: string; captionTracks: RawCaptionTrack[]; audioTrackIds: string[] } // audioTracks[].audioTrackId
 export type ToMain =
   | { kind: 'hello' }
   | { kind: 'getPlayerResponse'; reqId: string } | { kind: 'getCaptured'; reqId: string }
@@ -584,14 +621,18 @@ export type ToMain =
 export type FromMain = { kind: 'reply'; reqId: string; ok: boolean; data?: unknown; error?: string } | { kind: 'timedtext'; capture: CapturedTimedtext };
 export interface Envelope<T> { channel: typeof BRIDGE_CHANNEL; nonce: string; dir: 'toMain' | 'fromMain'; msg: T }
 // interceptor.ts
-export function isTimedtextUrl(url: string): boolean;
+export function isTimedtextUrl(url: string): boolean; // path /api/timedtext và không có tham số tlang
 export function installTimedtextInterceptor(win: Window & typeof globalThis, onCapture: (c: CapturedTimedtext) => void): () => void;
 // player-api.ts
-export interface YtPlayer { getPlayerResponse?(): any; loadModule?(m: string): void; unloadModule?(m: string): void; getOption?(m: string, k: string): any; setOption?(m: string, k: string, v: unknown): void; setPlaybackRate?(r: number): void }
+export interface YtPlayer { getPlayerResponse?(): any; loadModule?(m: string): void; unloadModule?(m: string): void; getOption?(m: string, k: string, o?: unknown): any; setOption?(m: string, k: string, v: unknown): void; setPlaybackRate?(r: number): void }
 export function getPlayer(doc: Document): YtPlayer | null;            // #movie_player
 export function readPlayerInfo(p: YtPlayer): PlayerInfo | null;
-export function enableCaptionTrack(p: YtPlayer, track: TrackRef): boolean; // ghi nhớ track trước đó (một lần mỗi phiên)
-export function restoreCaptions(p: YtPlayer): void;                    // trước đó tắt → unloadModule('captions'); ngược lại setOption về track cũ
+export function isCcButtonOn(doc: Document): boolean | null;          // .ytp-subtitles-button[aria-pressed]; null nếu không có nút
+export function enableCaptionTrack(p: YtPlayer, doc: Document, track: TrackRef): boolean;
+// lần gọi đầu mỗi phiên ghi nhớ isCcButtonOn(doc); rồi unloadModule → loadModule → setOption('captions','track', phần tử khớp
+// languageCode + kind trong getOption('captions','tracklist',{includeAsr:true})); false nếu không có phần tử khớp
+export function restoreCaptions(p: YtPlayer, doc: Document): void;
+// lúc đầu CC tắt và nút đang bật → click nút CC; lúc đầu CC bật → không làm gì. Xóa trạng thái đã ghi nhớ
 // bridge-main.ts
 export function startMainBridge(win: Window & typeof globalThis): () => void; // gắn interceptor + bộ đệm vòng 10 capture gần nhất
 // bridge-client.ts
@@ -609,25 +650,32 @@ export function connectMainBridge(win: Window, nonce?: string): MainBridge; // g
 - Phía MAIN chỉ chấp nhận gói `hello` **đầu tiên** và lưu nonce của gói đó. Từ đó trở đi, MAIN chỉ xử lý những gói có `event.source === win`, đúng `channel`, `dir` và `nonce`. Phía client kiểm tra theo cách tương tự.
 - Interceptor ghi vào bộ đệm ngay từ `document_start`, nhưng chỉ đẩy sự kiện `timedtext` sang ISOLATED sau khi đã nhận `hello`.
 - Trong interceptor:
-  - `fetch` lấy body bằng `response.clone().text()`;
-  - XHR ghi URL ở `open` (lưu bằng WeakMap) và đọc `responseText` khi có sự kiện `load`, chỉ với `responseType` là `''` hoặc `'text'`;
+  - XHR là đường chính (trình phát dùng XHR): ghi URL ở `open` (lưu bằng WeakMap) và đọc `responseText` khi có sự kiện `load`, chỉ với `responseType` là `''` hoặc `'text'`;
+  - `fetch` (phòng khi YouTube đổi) lấy body bằng `response.clone().text()`;
   - mọi đoạn đều nằm trong `try/catch` và không bao giờ ném lỗi ra ngoài.
 
 - [ ] **Step 1: Viết test hỏng**
   - `isTimedtextUrl`:
     - `'https://www.youtube.com/api/timedtext?v=x&lang=en'` → `true`;
-    - `'/api/timedtextx'` → `false`.
+    - `'/api/timedtextx'` → `false`;
+    - `'https://www.youtube.com/api/timedtext?v=x&lang=en&tlang=vi'` → `false`.
   - Interceptor với `fetch` giả:
     - response gốc trả về cho trang **là cùng một object** (`toBe`);
     - `onCapture` nhận đúng `url` và `body`;
     - URL khác thì không gọi `onCapture`;
     - nếu `onCapture` ném lỗi, `fetch` của trang vẫn resolve bình thường.
-  - Interceptor với XHR (happy-dom, server giả hoặc `XMLHttpRequest` giả): khi `load` xảy ra, `onCapture` được gọi.
+  - Interceptor với XHR (`XMLHttpRequest` giả): khi `load` xảy ra, `onCapture` được gọi với URL đã ghi ở `open` và `responseText`; `responseType = 'json'` thì không gọi.
+  - `player-api` với player và DOM giả:
+    - `isCcButtonOn`: `aria-pressed="true"` → `true`, `"false"` → `false`, không có nút → `null`;
+    - `enableCaptionTrack` gọi theo đúng thứ tự `unloadModule`, `loadModule`, `setOption` với phần tử tracklist khớp; `getOption` được gọi với `{ includeAsr: true }`;
+    - không có phần tử khớp → trả về `false`;
+    - CC tắt lúc đầu, nút đang bật → `restoreCaptions` click nút đúng một lần; CC bật lúc đầu → không click.
   - Bridge (cả hai phía chạy trên cùng một `window` của happy-dom, `getPlayer` dùng stub):
     - `getPlayerInfo()` trả về dữ liệu của stub;
     - gói mang nonce sai bị bỏ qua: request không có trả lời và bị reject sau `BRIDGE_TIMEOUT_MS` (dùng fake timer);
     - một `hello` thứ hai từ "trang" không thay được nonce;
-    - capture xảy ra trước `hello` được trả về qua `getCaptured()`.
+    - capture xảy ra trước `hello` được trả về qua `getCaptured()`;
+    - `getPlayerInfo()` trả về `audioTrackIds` đọc từ `captions.playerCaptionsTracklistRenderer.audioTracks`.
 
 - [ ] **Step 2: Chạy và xác nhận FAIL.**
 
@@ -639,7 +687,8 @@ export function connectMainBridge(win: Window, nonce?: string): MainBridge; // g
   1. Sửa tạm `entrypoints/youtube.content/index.tsx`: khi `localStorage.dpDebug === '1'`, gọi `connectMainBridge(window)` và đăng ký `onTimedtext(c => console.debug('[dp] timedtext', c.url.length, c.body.length))`.
   2. `npm run build`, rồi Load unpacked `.output/chrome-mv3` tại `chrome://extensions`.
   3. Mở video TED và chạy `localStorage.dpDebug = '1'` trong console. Tải lại trang, rồi bật CC bằng tay. Kỳ vọng thấy dòng log `[dp] timedtext` với body dài hơn 0.
-  4. Xóa `dpDebug` và xem video bình thường: không có lỗi nào trong console.
+  4. Để CC bật và tải lại trang: dòng log xuất hiện ngay khi trang tải, không cần thao tác (bộ đệm từ `document_start`).
+  5. Xóa `dpDebug` và xem video bình thường: không có lỗi nào trong console.
 
 - [ ] **Step 6: Commit.** `git commit -m "feat(youtube): MAIN-world timedtext interceptor and nonce-guarded bridge"`
 
@@ -672,18 +721,19 @@ export function loadCaptions(videoId: string, track: CaptionTrack, deps: Caption
 1. Bộ đệm phụ đề.
 2. `bridge.getCaptured()` tìm capture khớp với track.
 3. `bridge.enableCaptions(track)`, rồi chờ `onTimedtext` khớp, tối đa `waitMs`.
-4. Với capture tìm được: dùng `parseJson3Body(body)`; nếu ra `null` thì gọi `fetch(toJson3Url(capture.url))`.
-5. Nếu vẫn không có: thử `fetch(toJson3Url(track.baseUrl))`.
-6. Nếu vẫn không có: ném `CaptionFetchError`.
+4. Với capture tìm được: dùng `parseJson3Body(body)`; nếu ra `null` (ví dụ body là XML hoặc rỗng) thì gọi `fetch(toJson3Url(capture.url))` với `credentials: 'include'`.
+5. Nếu vẫn không có: ném `CaptionFetchError`. **Không gọi `track.baseUrl`**: thử nghiệm cho thấy nó luôn trả về rỗng (spec mục 5.2).
 
 Khi thành công thì ghi vào bộ đệm. Khi bị hủy thì reject với `DOMException` tên `'AbortError'`, đồng thời không ghi bộ đệm.
 
 - [ ] **Step 1: Viết test hỏng**, dùng bridge, fetch và cache giả.
   - Có trong bộ đệm: không gọi bridge.
   - Bộ đệm của bridge có capture khớp với body json3: dùng body đó và ghi bộ đệm.
-  - Body là XML: gọi `fetch` với URL có `fmt=json3`.
-  - Hết `waitMs` mà không có capture: dùng `baseUrl`.
-  - Body của `baseUrl` rỗng: reject với `CaptionFetchError`.
+  - Body là XML: gọi `fetch` với URL đã bắt được, đổi thành `fmt=json3`, các tham số khác giữ nguyên (kể cả `pot`).
+  - `toJson3Url('…/api/timedtext?v=x&fmt=srv3&pot=abc')` chứa `fmt=json3` và `pot=abc`, không còn `srv3`.
+  - Capture không có `events` và fetch lại cũng rỗng: reject với `CaptionFetchError`.
+  - Hết `waitMs` mà không có capture: reject với `CaptionFetchError`, và `fetch` không được gọi lần nào (không thử `baseUrl`).
+  - Capture có `tlang=vi` nằm trong bộ đệm của bridge: bị bỏ qua.
   - `matchesTrack`: không khớp khi URL thiếu `kind=asr` mà track là `asr`, và khi URL có `tlang=vi`.
   - **Review Focus #4:** gọi `abort()` trong lúc đang chờ thì reject với `AbortError`, và `cache.put` không được gọi.
 
@@ -954,11 +1004,11 @@ export class DictationApp {
 
 **Luồng `start`** (theo spec mục 5.1):
 
-1. `bridge.getPlayerInfo()`, rồi `selectTrack(captionTracks.map(toCaptionTrack))`.
+1. `bridge.getPlayerInfo()`, rồi `selectTrack(captionTracks.map(toCaptionTrack), audioTrackIds)`.
    - Không có track: hiện panel chỉ với thông báo `noEnglishCaptions`.
    - `warning === 'notEnglishAudio'`: thêm thông báo `notEnglishAudio`.
    - `loadCaptions` ném `CaptionFetchError`: hiện panel chỉ với thông báo `captionLoadFailed`.
-2. `loadCaptions` (có `AbortController` riêng cho phiên), rồi `parseJson3` và `segment`.
+2. `loadCaptions` (có `AbortController` riêng cho phiên), rồi `parseJson3` và `segment` (chiến lược chia câu do `segment` tự chọn theo dữ liệu).
 3. `loadProgress`, rồi `reconcileProgress`. Nếu `trackChanged` thì thêm thông báo `tracksChanged`.
 4. `createSession`.
 5. Nếu có tiến độ và `!autostart`: hiện `ResumePrompt`. Chọn `restart` thì gọi `createSession` không truyền `saved`.
@@ -1006,6 +1056,8 @@ export class DictationApp {
   - Video TED: bấm "Luyện chép" → panel ở cột phải, phụ đề trên video bị ẩn. `Ctrl` phát câu 1 và dừng ở cuối câu. Gõ rồi `Enter` → kết quả đúng như bản phác.
   - Bấm ⇄ → panel chuyển xuống dưới video.
   - Chế độ rạp hát → panel tự chuyển xuống dưới.
+  - CC đang tắt trước khi luyện → bấm "Luyện chép" rồi đóng panel → nút CC trở về trạng thái tắt; mở video khác thì phụ đề không tự bật.
+  - Video có lồng tiếng tự động (nhiều track asr) nói tiếng Anh → không có cảnh báo `notEnglishAudio`.
   - Gõ `k` và `f` trong ô → video không bị dừng, không vào toàn màn hình.
   - Chuyển sang video khác bằng một link trong trang → panel cũ đóng, nút "Luyện chép" xuất hiện lại.
 

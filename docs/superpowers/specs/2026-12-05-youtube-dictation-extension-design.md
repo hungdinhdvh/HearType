@@ -1,7 +1,7 @@
 # Thiết kế: Chrome Extension luyện nghe-chép chính tả trên YouTube
 
 - Ngày: 2026-12-05
-- Trạng thái: chờ duyệt
+- Trạng thái: đã duyệt. Cập nhật mục 5.2 và 5.3 sau thử nghiệm lấy phụ đề (2026-12-05, đã duyệt)
 - Thư mục dự án: `dailydictation/` (hiện trống, làm từ đầu)
 
 Ký hiệu trong tài liệu:
@@ -147,7 +147,7 @@ Chỉ có một cách hợp lý: **chạy hoàn toàn trong extension, không se
 8. Bấm "Thoát" hoặc tắt "Luyện chép" thì:
    - đóng khung học;
    - trả lại cột video đề xuất;
-   - trả trạng thái bật/tắt phụ đề về như trước khi luyện.
+   - trả trạng thái bật/tắt phụ đề về như trước khi luyện (bằng nút CC, mục 5.2).
 
 ### 5.2 Lấy dữ liệu phụ đề
 
@@ -158,16 +158,26 @@ Chỉ có một cách hợp lý: **chạy hoàn toàn trong extension, không se
 1. Ưu tiên phụ đề do người làm (`kind` khác `asr`) có `languageCode` bắt đầu bằng `en`, theo thứ tự `en` → `en-US` → `en-GB` → `en-*` khác.
 2. Nếu không có thì dùng phụ đề tự động (`kind === "asr"`, `en`) và gắn nhãn "Phụ đề tự động: đáp án có thể sai vài từ".
 3. **Không dùng phụ đề dịch tự động** (tham số `tlang`), vì đó là bản dịch chứ không phải lời đang nói.
-4. Nếu video có phụ đề tự động mà ngôn ngữ khác tiếng Anh (tức người trong video không nói tiếng Anh), hiện cảnh báo "Video này có vẻ không nói tiếng Anh". Người học vẫn có thể dùng track tiếng Anh do người làm nếu có.
+4. **[Sửa sau thử nghiệm, đã duyệt]** Cảnh báo "Video này có vẻ không nói tiếng Anh" khi ngôn ngữ gốc của video xác định được và khác tiếng Anh. Người học vẫn có thể dùng track tiếng Anh do người làm nếu có. Cách xác định ngôn ngữ gốc:
+   - nếu `playerCaptionsTracklistRenderer.audioTracks` có track âm thanh với id kết thúc bằng `.4` (track gốc, ví dụ `en-US.4`), lấy phần ngôn ngữ của id đó;
+   - nếu không có, mà video có **đúng một** track phụ đề tự động, lấy ngôn ngữ của track đó;
+   - các trường hợp còn lại: không cảnh báo.
+
+   Lý do: video có lồng tiếng tự động liệt kê phụ đề tự động ở hàng chục ngôn ngữ (mỗi bản lồng tiếng một track), nên "có phụ đề tự động khác tiếng Anh" không có nghĩa là video không nói tiếng Anh.
 5. Không có track tiếng Anh nào: hiện thông báo "Video này không có phụ đề tiếng Anh" và không mở bài tập.
 
 **Lấy nội dung track** (rủi ro kỹ thuật lớn nhất, **phải làm thử nghiệm trước tiên**, xem mục 7):
 
+Kết quả thử nghiệm ngày 2026-12-05 nằm trong `tests/fixtures/captions/README.md`. Phần dưới đây đã được sửa theo kết quả đó **[đã duyệt]**.
+
 - **Cách chính: bắt dữ liệu do chính trình phát tải.**
-  - Một script chạy trong MAIN world từ `document_start` bọc `fetch` và `XMLHttpRequest`, chỉ ghi lại các phản hồi có URL chứa `/api/timedtext`.
-  - Khi người học bấm "Luyện chép", extension yêu cầu trình phát bật track đã chọn, ví dụ `player.setOption('captions', 'track', {...})` hoặc bấm nút CC. Trình phát tự gửi yêu cầu kèm token hợp lệ, script bắt lấy phản hồi.
-  - Ưu tiên định dạng `json3` (`fmt=json3`), vì phụ đề tự động ở định dạng này có mốc thời gian cho từng từ (`segs[].tOffsetMs`).
-- **Cách dự phòng: gọi thẳng `baseUrl` + `&fmt=json3`.** Chấp nhận việc nhiều video sẽ trả về rỗng.
+  - Một script chạy trong MAIN world từ `document_start` bọc `XMLHttpRequest` (trình phát dùng XHR) và cả `fetch` (phòng khi đổi). Script chỉ ghi lại các phản hồi có URL chứa `/api/timedtext`.
+  - Script giữ bộ đệm ngay từ khi trang tải, vì YouTube nhớ trạng thái bật CC sang video sau. Khi CC đang bật, trình phát tải phụ đề ngay lúc mở trang.
+  - Khi người học bấm "Luyện chép" mà bộ đệm chưa có track cần dùng, extension yêu cầu trình phát tải lại theo thứ tự: `unloadModule('captions')` → `loadModule('captions')` → `setOption('captions', 'track', <phần tử khớp trong getOption('captions', 'tracklist', { includeAsr: true })>)`. Phải gỡ module trước, vì `setOption` với track đã được tải không gửi request mới.
+  - Định dạng là `json3`.
+- **Cách dự phòng: tải lại URL đã bắt được** (đổi `fmt=json3`, giữ nguyên các tham số khác). Cách này chạy được vì `fmt` không nằm trong `sparams`. **Không gọi thẳng `baseUrl`**: thử nghiệm cho thấy nó luôn trả về rỗng.
+- **Bỏ qua request của extension khác:** mọi URL có `tlang` đều bị loại (đó là bản dịch).
+- **Trạng thái CC trước khi luyện:** đọc từ `.ytp-subtitles-button[aria-pressed]`, vì API của trình phát không cho biết. Khi thoát, nếu lúc đầu CC tắt thì tắt lại bằng chính nút CC, để YouTube không ghi nhớ trạng thái "bật" sang các video sau.
 - **Bộ đệm:** lưu dữ liệu đã lấy theo `videoId` và track để không phải lấy lại.
 - **Yêu cầu bắt buộc** (xuất phát từ điều tuyệt đối tránh):
   - Phần bọc `fetch`/XHR phải hoàn toàn thụ động: không đổi request hay response, không ném lỗi, gần như không tốn chi phí với các request khác.
@@ -184,20 +194,30 @@ Kết quả là danh sách câu. Mỗi câu gồm:
 
 **Dùng thời điểm bắt đầu làm `id` (không dùng số thứ tự)** để tiến độ và các chỉnh sửa ghép/tách không bị lệch khi danh sách câu thay đổi.
 
-**Phụ đề do người làm:**
+**[Sửa sau thử nghiệm, đã duyệt] Cách chia câu được chọn theo dữ liệu, không theo loại phụ đề.** Thử nghiệm cho thấy định dạng phụ đề tự động thay đổi giữa các video, và cả giữa hai lần tải của cùng một video:
 
-1. Nối các đoạn phụ đề (cue) thành một chuỗi từ. Thời điểm của từng từ trong một cue được nội suy theo độ dài ký tự.
-2. Cắt câu tại `.` `?` `!` (kể cả khi có dấu ngoặc kép đóng ngay sau).
-3. Không cắt sai ở chữ viết tắt (Mr., Mrs., Dr., U.S., e.g., i.e., vs., St.), số thập phân (3.5) và dấu ba chấm giữa câu.
-4. Câu quá dài (khoảng > 25 từ hoặc > 12 giây) thì cắt tiếp, ưu tiên tại dấu phẩy rồi tại ranh giới cue.
-5. Câu quá ngắn (< 3 từ) thì ghép vào câu kế bên, trừ khi cách nhau một khoảng ngừng dài.
-6. Các ngưỡng là giá trị khởi điểm, người xây dựng tinh chỉnh dựa trên dữ liệu mẫu.
+- lúc có mốc thời gian từng từ (`segs[].tOffsetMs`), lúc chỉ có thời gian theo dòng;
+- lúc có dấu câu, lúc không.
 
-**Phụ đề tự động (json3, có mốc thời gian từng từ):**
+**Đọc phụ đề** (giống nhau cho mọi loại phụ đề, xét theo từng event):
 
-1. Cắt câu tại khoảng ngừng giữa hai từ lớn hơn ngưỡng (khởi điểm khoảng 600ms).
-2. Giới hạn độ dài câu như trên. Câu dài quá thì cắt tại khoảng ngừng lớn nhất bên trong.
-3. Không có dấu câu: hiển thị chữ thường, viết hoa chữ đầu câu.
+- Event có `tOffsetMs` trong các seg: mỗi seg là một từ với mốc thời gian thật.
+- Event không có: nối chữ của các seg lại, tách từ theo khoảng trắng. Thời điểm của từng từ được nội suy theo độ dài ký tự trong khoảng thời gian của event. Kết quả này chỉ là ước lượng.
+
+**Chọn cách cắt câu:**
+
+1. **Có dấu câu** (trung bình cứ khoảng 30 từ trở xuống lại có ít nhất một từ kết thúc bằng `.` `?` `!`): cắt câu tại `.` `?` `!` (kể cả khi có dấu ngoặc kép đóng ngay sau). Không cắt sai ở chữ viết tắt (Mr., Mrs., Dr., U.S., e.g., i.e., vs., St.), số thập phân (3.5) và dấu ba chấm giữa câu.
+2. **Không có dấu câu nhưng có mốc thời gian từng từ:** cắt tại khoảng ngừng giữa hai từ lớn hơn ngưỡng (khởi điểm khoảng 600ms).
+3. **Không có dấu câu và chỉ có thời gian theo dòng:** cắt tại ranh giới giữa các event.
+
+**Áp dụng cho mọi trường hợp:**
+
+- Câu quá dài (khoảng > 25 từ hoặc > 12 giây) thì cắt tiếp. Ưu tiên tại dấu phẩy, rồi khoảng ngừng lớn nhất (nếu có mốc từng từ), rồi ranh giới event.
+- Câu quá ngắn (< 3 từ) thì ghép vào câu kế bên, trừ khi cách nhau một khoảng ngừng dài.
+- Phụ đề không có dấu câu: viết hoa chữ đầu câu khi hiển thị.
+- Các ngưỡng là giá trị khởi điểm, người xây dựng tinh chỉnh dựa trên dữ liệu mẫu.
+
+**Hệ quả cần biết:** khi chỉ có thời gian theo dòng, mốc đầu và cuối của câu là ước lượng, nên có thể hụt hoặc thừa một chút âm ở rìa câu. Điểm này được kiểm tra khi thử thủ công.
 
 **Lọc chung:**
 
