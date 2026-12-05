@@ -54,21 +54,26 @@ Khi YouTube đổi định dạng và cần lấy lại fixture:
 ### Các loại video
 
 - [ ] Video có phụ đề do người làm (ví dụ một bài TED): chia câu đúng ở dấu chấm, có nhãn "Phụ đề do người làm".
-- [ ] Video chỉ có phụ đề tự động: có nhãn "Phụ đề tự động…", câu có độ dài hợp lý, chữ đầu câu viết hoa.
+- [ ] Video chỉ có phụ đề tự động: có nhãn "Phụ đề tự động ⓘ", rê chuột vào thấy "đáp án có thể sai vài từ"; câu có độ dài hợp lý, chữ đầu câu viết hoa.
+- [ ] Câu dài có dấu phẩy (hơn 12 từ hoặc 6 giây) được chia thành đoạn ngắn ở dấu phẩy, mỗi đoạn ít nhất 3 từ; câu dài không có dấu phẩy giữ nguyên.
 - [ ] Video không có phụ đề tiếng Anh: khung hiện "Video này không có phụ đề tiếng Anh", không có ô gõ.
 - [ ] Video có quảng cáo: bấm "Luyện chép" khi quảng cáo đang chạy. Quảng cáo không bị tua hay dừng; hết quảng cáo thì phụ đề tải xong và video dừng ở đầu câu 1. Phát câu: câu dừng đúng cuối câu.
 - [ ] Video có lồng tiếng tự động nhưng nói tiếng Anh: không có cảnh báo "không nói tiếng Anh".
 
 ### Luồng luyện
 
-- [ ] Mở khung: vào tab "Luyện chép", video dừng ở đầu câu 1 (`1 / N`), chưa tự phát; phụ đề trên video bị ẩn.
+- [ ] Nút "✎ Luyện chép" nằm đầu hàng nút của YouTube (trước 👍), cao bằng và thẳng hàng với các nút đó.
+- [ ] Mở khung: vào tab "Chép chính tả", video dừng ở đầu câu 1 (`1 / N`), chưa tự phát; phụ đề trên video bị ẩn.
 - [ ] Thanh phát câu: bấm ▶ phát câu và tự dừng cuối câu; ⏸ tạm dừng giữa câu, bấm ▶ tiếp tục từ đó; hết câu bấm ▶ phát lại từ đầu; kéo thanh tua trong phạm vi câu vẫn tự dừng cuối câu.
-- [ ] `Ctrl` nghe lại câu từ đầu. Gõ rồi `Enter`: từ đúng màu xanh, từ sai là `***`.
+- [ ] `Ctrl` nghe lại câu từ đầu. Gõ rồi `Enter`: từ đúng màu xanh, từ sai đầu tiên hiện đủ chữ (màu đỏ, kèm dấu câu), các từ sai sau nó là `***`. Sửa từ đó rồi `Enter` thì từ sai kế tiếp hiện ra.
 - [ ] Điều hướng `←` / `→`, `Alt + ,` / `Alt + .` và gõ số câu rồi `Enter` ở ô `[ n ] / N`: chuyển đến đúng câu và tự phát câu mới (nút `←` mờ ở câu đầu, `→` mờ ở câu cuối; gõ số trong ô không làm YouTube tua video).
-- [ ] Gợi ý 1 chữ, Xem đáp án, bấm vào từ `***` để bỏ qua từ đó.
-- [ ] Ghép với câu sau; sau khi xem đáp án thì tách câu.
-- [ ] Tab "Toàn bộ lời thoại": hiện đầy đủ mọi câu (đã tính ghép/tách), tô nổi câu đang học, chỉ cuộn khung lời thoại (không làm trôi trang YouTube); bấm một dòng thì về tab "Luyện chép" và phát câu đó.
-- [ ] Menu tốc độ (`0.25x` → `2x`, gồm cả `0.6x`–`1.4x`): nút hiện tốc độ đang chọn (`1x ▾`), mở danh sách chọn tốc độ mới làm video đổi tốc độ đúng mức đó; mở video khác vẫn giữ tốc độ đã chọn.
+- [ ] Gợi ý 1 chữ (thêm chữ cho từ sai kế tiếp còn bị che), Xem đáp án, bấm vào từ sai để bỏ qua từ đó.
+- [ ] Xem đáp án: từ đã gõ đúng vẫn xanh, các từ còn lại màu chữ thường gạch chân chấm (không xanh). Gợi ý và Xem đáp án mờ đi sau khi xem đáp án hoặc khi đã đúng hết.
+- [ ] Nút ⋯ cuối hàng nút: có "Ghép với câu sau" (trừ câu cuối), có "Tách câu" sau khi xem đáp án; câu cuối chưa xem đáp án thì không có nút ⋯.
+- [ ] Các nút chỉ có 3 kiểu (nút xanh, nút xám, nút biểu tượng tròn); chữ trong khung chỉ có 2 cỡ (dòng phím tắt và thống kê dễ đọc).
+- [ ] Tab "Toàn bộ lời thoại": hiện đầy đủ mọi câu (đã tính ghép/tách), tô nổi câu đang học, chỉ cuộn khung lời thoại (không làm trôi trang YouTube); câu đã xong có ✓ xanh, câu đã xem đáp án có ✓ xám; bấm một dòng thì về tab "Chép chính tả" và phát câu đó.
+- [ ] Menu tốc độ (`0.25x` → `2x`, gồm cả `0.6x`–`1.4x`, không lặp chữ "Tốc độ:"): nút hiện tốc độ đang chọn (`1x ▾`), mở danh sách chọn tốc độ mới làm video đổi tốc độ đúng mức đó; mở video khác vẫn giữ tốc độ đã chọn.
+- [ ] Video đang chạy 1.5× (đặt bằng YouTube), mở khung luyện ở 1.3× rồi bấm ✕ "Dừng luyện": video về lại 1.5×.
 - [ ] Gõ `k`, `f`, `m`, `j`, `l`, phím cách trong ô gõ: video không bị điều khiển.
 - [ ] Gõ trong ô tìm kiếm của YouTube khi đang luyện: `Ctrl` và `Alt + .` không kích hoạt.
 
@@ -80,13 +85,14 @@ Khi YouTube đổi định dạng và cần lấy lại fixture:
 - [ ] Toàn màn hình: khung ẩn; thoát toàn màn hình thì khung hiện lại.
 - [ ] Nút ⇄: đổi giữa cột phải và dưới video; lựa chọn được nhớ cho video sau.
 - [ ] Bố cục dưới video, chuyển sang tab "Toàn bộ lời thoại" hoặc sang vài câu: trang không tự cuộn làm video trôi khỏi màn hình.
-- [ ] Bấm Kiểm tra / Gợi ý / ▶ / chọn tốc độ bằng chuột rồi gõ tiếp: chữ vào ô gõ.
+- [ ] Bấm Kiểm tra / Gợi ý / ▶ / chọn tốc độ, hoặc kéo thanh tua bằng chuột, rồi gõ tiếp: chữ vào ô gõ. Tab tới thanh tua và bấm mũi tên: con trỏ vẫn ở thanh tua.
 - [ ] Giao diện sáng và tối của YouTube: khung và nút đổi màu theo.
 - [ ] Bật bộ gõ Telex và gõ: hiện nhắc "Có vẻ bạn đang bật bộ gõ tiếng Việt"; `Enter` khi đang gõ dở chữ có dấu không kiểm tra.
 
 ### Tiến độ và popup
 
-- [ ] Luyện vài câu, tải lại trang, bấm "Luyện chép": hỏi "Tiếp tục từ câu N?"; Tiếp tục và Học lại từ đầu đều đúng.
+- [ ] Luyện vài câu, tải lại trang, bấm "Luyện chép": hỏi "Tiếp tục từ câu N?"; Tiếp tục và Học lại từ đầu đều đúng. Nếu chỗ đã lưu là câu 1 thì không hỏi, vào luyện luôn.
+- [ ] Thống kê dưới khung ghi "Xong n/N · Đúng lần đầu x%".
 - [ ] Thoát khi CC đang tắt từ trước: nút CC trở về trạng thái tắt; mở video khác thì phụ đề không tự bật.
 - [ ] CC đang tắt, bấm "Luyện chép", đợi tải xong rồi đóng tab giữa chừng. Mở video khác: phụ đề vẫn tắt.
 - [ ] Popup: liệt kê video đã học (mới nhất trước), % hoàn thành, độ chính xác, ✓ khi xong.
