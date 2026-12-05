@@ -19,6 +19,8 @@ export interface TimedWord {
   cueStart: boolean;
   /** Timing comes from a real per-word offset (`tOffsetMs`), not interpolation. */
   precise: boolean;
+  /** First letter was upper-cased by segmentation (unpunctuated captions); edits keep this consistent. */
+  autoCap?: boolean;
 }
 
 export interface Sentence {
