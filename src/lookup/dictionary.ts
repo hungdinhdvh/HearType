@@ -1,123 +1,32 @@
-/** What the word popup shows from the dictionary (dictionaryapi.dev), already trimmed for caching. */
-export interface WordInfo {
-  word: string;
-  /** Distinct, in dictionary order, at most 3. */
-  partsOfSpeech: string[];
-  /** UK first, then unlabeled, then US. */
-  ipa: { label: 'uk' | 'us' | null; text: string }[];
-  /** The first definition of each part of speech, at most 3. */
-  definitions: { partOfSpeech: string; text: string }[];
-}
+import type { Lang } from '../i18n';
+import type { DictionaryCache } from '../storage/dictionary-cache';
+import {
+  findEnPronunciationSection,
+  isWordInfo,
+  parseEnDefinitions,
+  parseEnPronunciation,
+  parseViWiktionary,
+  type BaseWordInfo,
+  type IpaItem,
+  type PosEntry,
+  type SenseExample,
+  type WordAudio,
+  type WordIdiom,
+  type WordInfo,
+  type WordSense,
+} from './wiktionary';
 
-const MAX_PARTS = 3;
-
-const isText = (v: unknown): v is string => typeof v === 'string';
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
-
-/** True when `v` has the shape the popup reads (for values read back from storage). */
-export function isWordInfo(v: unknown): v is WordInfo {
-  return (
-    isObj(v) &&
-    isText(v.word) &&
-    Array.isArray(v.partsOfSpeech) &&
-    v.partsOfSpeech.every(isText) &&
-    Array.isArray(v.ipa) &&
-    v.ipa.every((i) => isObj(i) && isText(i.text) && (i.label === null || i.label === 'uk' || i.label === 'us')) &&
-    Array.isArray(v.definitions) &&
-    v.definitions.every((d) => isObj(d) && isText(d.partOfSpeech) && isText(d.text))
-  );
-}
-
-interface RawPhonetic {
-  text?: unknown;
-  audio?: unknown;
-}
-interface RawMeaning {
-  partOfSpeech?: unknown;
-  definitions?: { definition?: unknown }[];
-}
-interface RawEntry {
-  word?: unknown;
-  phonetic?: unknown;
-  phonetics?: RawPhonetic[];
-  meanings?: RawMeaning[];
-}
-
-const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
-
-/** The region of a phonetic, from its audio file name (`…-uk.mp3`, `…-us.mp3`); the files themselves are not used. */
-function regionOf(audio: unknown): 'uk' | 'us' | null {
-  const m = typeof audio === 'string' ? /-(uk|us)\.mp3$/i.exec(audio) : null;
-  return m ? (m[1]!.toLowerCase() as 'uk' | 'us') : null;
-}
-
-function pickIpa(entries: RawEntry[]): WordInfo['ipa'] {
-  let uk: string | null = null;
-  let us: string | null = null;
-  const unlabeled: string[] = [];
-  for (const e of entries) {
-    for (const p of e.phonetics ?? []) {
-      const text = str(p.text);
-      if (!text) continue;
-      const region = regionOf(p.audio);
-      if (region === 'uk') uk ??= text;
-      else if (region === 'us') us ??= text;
-      else unlabeled.push(text);
-    }
-  }
-  if (!uk && !us && unlabeled.length === 0) {
-    for (const e of entries) {
-      const text = str(e.phonetic);
-      if (text) unlabeled.push(text);
-    }
-  }
-  // Labels are what learners want; unlabeled ones only fill in when a region is missing.
-  const room = 2 - (uk ? 1 : 0) - (us ? 1 : 0);
-  const extra = [...new Set(unlabeled)].filter((t) => t !== uk && t !== us).slice(0, room);
-  return [
-    ...(uk ? [{ label: 'uk' as const, text: uk }] : []),
-    ...extra.map((text) => ({ label: null, text })),
-    ...(us ? [{ label: 'us' as const, text: us }] : []),
-  ];
-}
-
-/** Every IPA text an entry gives, labeled or not. */
-function ipaTexts(e: RawEntry): Set<string> {
-  const texts = (e.phonetics ?? []).map((p) => str(p.text));
-  return new Set([...texts, str(e.phonetic)].filter((t): t is string => t !== null));
-}
-
-/**
- * The entries that describe the first one's word: the first, and later ones pronounced the same.
- * The dictionary gives homographs separate entries ("does" the verb, "does" the plural of "doe");
- * mixing their IPA or parts of speech would show a learner the wrong pronunciation.
- */
-function sameWord(entries: RawEntry[]): RawEntry[] {
-  const [first, ...rest] = entries;
-  if (!first) return [];
-  const sounds = ipaTexts(first);
-  return [first, ...rest.filter((e) => [...ipaTexts(e)].some((t) => sounds.has(t)))];
-}
-
-/** The dictionary's answer for one word, or null when it has none (a 404 body, an empty list, anything else). */
-export function parseEntries(json: unknown): WordInfo | null {
-  if (!Array.isArray(json) || json.length === 0) return null;
-  const all = json.filter((e): e is RawEntry => typeof e === 'object' && e !== null && str((e as RawEntry).word) !== null);
-  const entries = sameWord(all);
-  const word = entries[0] ? str(entries[0].word) : null;
-  if (!word) return null;
-
-  const definitions: WordInfo['definitions'] = [];
-  for (const e of entries) {
-    for (const m of e.meanings ?? []) {
-      const pos = str(m.partOfSpeech);
-      const text = str(m.definitions?.[0]?.definition);
-      if (!pos || !text || definitions.some((d) => d.partOfSpeech === pos)) continue;
-      if (definitions.length < MAX_PARTS) definitions.push({ partOfSpeech: pos, text });
-    }
-  }
-  return { word, partsOfSpeech: definitions.map((d) => d.partOfSpeech), ipa: pickIpa(entries), definitions };
-}
+export {
+  isWordInfo,
+  type BaseWordInfo,
+  type IpaItem,
+  type PosEntry,
+  type SenseExample,
+  type WordAudio,
+  type WordIdiom,
+  type WordInfo,
+  type WordSense,
+};
 
 const EDGE = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu;
 
@@ -126,14 +35,26 @@ export function trimToken(token: string): string {
   return token.normalize('NFC').replace(/[’‘]/g, "'").replace(EDGE, '');
 }
 
-/** The form sent to the dictionary: trimmed, lowercase (except "I"); null when there is no letter to look up. */
+/** Primary normalized key: trimmed, lowercase (except "I"); null when there is no letter to look up. */
 export function lookupKey(token: string): string | null {
   const word = trimToken(token);
   if (!/\p{L}/u.test(word)) return null;
   return word === 'I' ? word : word.toLowerCase();
 }
 
-/** Likely base forms to try when the dictionary has no entry for an inflected word; the first matching rule wins. */
+/**
+ * Candidate titles to query on Wiktionary in order: lowercase first (for sentence-initial words like "Hard"),
+ * followed by the original-cased token when it differs (for proper nouns like "Monday", "London").
+ */
+export function lookupCandidates(token: string): string[] {
+  const trimmed = trimToken(token);
+  if (!/\p{L}/u.test(trimmed)) return [];
+  if (trimmed === 'I') return ['I'];
+  const lower = trimmed.toLowerCase();
+  return lower === trimmed ? [lower] : [lower, trimmed];
+}
+
+/** Likely base forms to try when Wiktionary has no entry for an inflected word; at most 2 candidates. */
 export function baseForms(word: string): string[] {
   const cut = (n: number) => word.slice(0, word.length - n);
   let forms: string[] = [];
@@ -147,34 +68,227 @@ export function baseForms(word: string): string[] {
   return [...new Set(forms)].filter((f) => f.length >= 2).slice(0, 2);
 }
 
-export const DICTIONARY_URL = 'https://api.dictionaryapi.dev/api/v2/entries/en/';
+const viParseUrl = (page: string) =>
+  `https://vi.wiktionary.org/w/api.php?action=parse&page=${encodeURIComponent(page)}&prop=text&redirects=1&format=json&formatversion=2&origin=*`;
+const enTocUrl = (page: string) =>
+  `https://en.wiktionary.org/w/api.php?action=parse&page=${encodeURIComponent(page)}&prop=tocdata&redirects=1&format=json&formatversion=2&origin=*`;
+const enSectionUrl = (page: string, section: string) =>
+  `https://en.wiktionary.org/w/api.php?action=parse&page=${encodeURIComponent(page)}&section=${encodeURIComponent(section)}&prop=text&redirects=1&format=json&formatversion=2&origin=*`;
+const enDefUrl = (page: string) =>
+  `https://en.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(page)}`;
+
+const viWikiLink = (word: string) => `https://vi.wiktionary.org/wiki/${encodeURIComponent(word)}#Tiếng_Anh`;
+const enWikiLink = (word: string) => `https://en.wiktionary.org/wiki/${encodeURIComponent(word)}#English`;
 
 export interface LookupDeps {
+  lang: Lang;
   fetch: (input: string) => Promise<Response>;
-  cache: { get(word: string): Promise<WordInfo | 'not-found' | undefined>; put(word: string, value: WordInfo | 'not-found'): Promise<void> };
+  cache: DictionaryCache;
+}
+
+interface RawMediaWikiParse {
+  error?: { code?: unknown };
+  parse?: { title?: unknown; text?: unknown };
+}
+
+function isMissingMwError(json: unknown): boolean {
+  if (typeof json !== 'object' || json === null) return false;
+  const code = (json as RawMediaWikiParse).error?.code;
+  return code === 'missingtitle' || code === 'invalidtitle' || code === 'nosuchsection';
+}
+
+function mergeIpa(primary: IpaItem[], secondary: IpaItem[]): IpaItem[] {
+  const uk = primary.find((i) => i.label === 'uk')?.text ?? secondary.find((i) => i.label === 'uk')?.text ?? null;
+  const us = primary.find((i) => i.label === 'us')?.text ?? secondary.find((i) => i.label === 'us')?.text ?? null;
+  const room = Math.max(0, 2 - (uk ? 1 : 0) - (us ? 1 : 0));
+  const unlabeled = [...primary, ...secondary]
+    .filter((i) => i.label === null)
+    .map((i) => i.text)
+    .filter((t, idx, arr) => arr.indexOf(t) === idx && t !== uk && t !== us)
+    .slice(0, room);
+
+  return [
+    ...(uk ? [{ label: 'uk' as const, text: uk }] : []),
+    ...unlabeled.map((text) => ({ label: null, text })),
+    ...(us ? [{ label: 'us' as const, text: us }] : []),
+  ];
+}
+
+function mergeAudio(primary: WordAudio, secondary: WordAudio): WordAudio {
+  const uk = primary.uk ?? secondary.uk;
+  const us = primary.us ?? secondary.us;
+  return {
+    ...(uk ? { uk } : {}),
+    ...(us ? { us } : {}),
+  };
+}
+
+const needsPronSupplement = (ipa: IpaItem[], audio: WordAudio): boolean =>
+  ipa.length === 0 || !audio.uk || !audio.us || !ipa.some((i) => i.label === 'uk') || !ipa.some((i) => i.label === 'us');
+
+interface ResolvedPage {
+  word: string;
+  sourceLang: 'vi' | 'en';
+  sourceUrl: string;
+  ipa: IpaItem[];
+  audio: WordAudio;
+  entries: PosEntry[];
+  inflectionOf: string | null;
+}
+
+async function fetchJsonOrNullOn404(fetchFn: LookupDeps['fetch'], url: string): Promise<unknown | null> {
+  const res = await fetchFn(url);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Wiktionary answered ${res.status}`);
+  return res.json();
+}
+
+async function fetchViPage(fetchFn: LookupDeps['fetch'], candidate: string): Promise<ResolvedPage | null> {
+  const json = await fetchJsonOrNullOn404(fetchFn, viParseUrl(candidate));
+  if (!json || isMissingMwError(json)) return null;
+  const parse = (json as RawMediaWikiParse).parse;
+  const html = typeof parse?.text === 'string' ? parse.text : null;
+  if (!html) return null;
+  const parsed = parseViWiktionary(html);
+  if (!parsed || (parsed.entries.length === 0 && parsed.ipa.length === 0 && !parsed.audio.uk && !parsed.audio.us)) {
+    return null;
+  }
+  const title = typeof parse?.title === 'string' && parse.title.trim() ? parse.title.trim() : candidate;
+  return {
+    word: title,
+    sourceLang: 'vi',
+    sourceUrl: viWikiLink(title),
+    ipa: parsed.ipa,
+    audio: parsed.audio,
+    entries: parsed.entries,
+    inflectionOf: parsed.inflectionOf,
+  };
+}
+
+async function fetchEnPronunciation(
+  fetchFn: LookupDeps['fetch'],
+  candidate: string,
+): Promise<{ ipa: IpaItem[]; audio: WordAudio } | null> {
+  const toc = await fetchJsonOrNullOn404(fetchFn, enTocUrl(candidate));
+  if (!toc || isMissingMwError(toc)) return null;
+  const secIdx = findEnPronunciationSection(toc);
+  if (!secIdx) return null;
+  const secJson = await fetchJsonOrNullOn404(fetchFn, enSectionUrl(candidate, secIdx));
+  if (!secJson || isMissingMwError(secJson)) return null;
+  const html = typeof (secJson as RawMediaWikiParse).parse?.text === 'string' ? (secJson as RawMediaWikiParse).parse!.text as string : null;
+  return html ? parseEnPronunciation(html) : null;
+}
+
+async function fetchEnPage(fetchFn: LookupDeps['fetch'], candidate: string): Promise<ResolvedPage | null> {
+  const defJson = await fetchJsonOrNullOn404(fetchFn, enDefUrl(candidate));
+  if (!defJson) return null;
+  const defs = parseEnDefinitions(defJson);
+  if (!defs) return null;
+  const pron = await fetchEnPronunciation(fetchFn, candidate);
+  return {
+    word: candidate,
+    sourceLang: 'en',
+    sourceUrl: enWikiLink(candidate),
+    ipa: pron?.ipa ?? [],
+    audio: pron?.audio ?? {},
+    entries: defs.entries,
+    inflectionOf: defs.inflectionOf,
+  };
 }
 
 /**
- * The dictionary entry for a token of the sentence, from the cache or dictionaryapi.dev (only the word is sent).
- * On a 404 it tries up to two base forms; "not-found" is cached too. Rejects on network and server errors,
- * which are not cached.
+ * Looks up a token on vi.wiktionary.org / en.wiktionary.org, expanding 1-hop inflected lemmas into `base`
+ * without copying `base` audio onto the surface word. Caches under `${lang}:${key}` unless a secondary
+ * supplemental fetch failed.
  */
 export async function lookupWord(token: string, deps: LookupDeps): Promise<WordInfo | 'not-found'> {
-  const key = lookupKey(token);
-  if (!key) return 'not-found';
-  const cached = await deps.cache.get(key);
+  const primaryKey = lookupKey(token);
+  const candidates = lookupCandidates(token);
+  if (!primaryKey || candidates.length === 0) return 'not-found';
+
+  const cacheKey = `${deps.lang}:${primaryKey}`;
+  const cached = await deps.cache.get(cacheKey);
   if (cached !== undefined) return cached;
 
-  for (const candidate of [key, ...baseForms(key)]) {
-    const res = await deps.fetch(DICTIONARY_URL + encodeURIComponent(candidate));
-    if (res.status === 404) continue;
-    if (!res.ok) throw new Error(`Dictionary answered ${res.status}`);
-    const info = parseEntries(await res.json());
-    if (info) {
-      await deps.cache.put(key, info);
-      return info;
+  let partialFailure = false;
+
+  const supplementFromEn = async (page: ResolvedPage): Promise<void> => {
+    if (page.sourceLang !== 'vi' || !needsPronSupplement(page.ipa, page.audio)) return;
+    try {
+      const pron = await fetchEnPronunciation(deps.fetch, page.word);
+      if (pron) {
+        page.ipa = mergeIpa(page.ipa, pron.ipa);
+        page.audio = mergeAudio(page.audio, pron.audio);
+      }
+    } catch {
+      partialFailure = true;
     }
+  };
+
+  const resolveSingle = async (candidate: string): Promise<ResolvedPage | null> => {
+    if (deps.lang === 'vi') {
+      const viPage = await fetchViPage(deps.fetch, candidate);
+      if (viPage) {
+        await supplementFromEn(viPage);
+        return viPage;
+      }
+    }
+    return fetchEnPage(deps.fetch, candidate);
+  };
+
+  const resolveLemma = async (lemma: string): Promise<BaseWordInfo | undefined> => {
+    const page = await resolveSingle(lemma);
+    if (!page || page.entries.length === 0) return undefined;
+    return {
+      word: page.word,
+      sourceUrl: page.sourceUrl,
+      ipa: page.ipa,
+      entries: page.entries,
+    };
+  };
+
+  for (const candidate of candidates) {
+    const page = await resolveSingle(candidate);
+    if (!page) continue;
+
+    let base: BaseWordInfo | undefined;
+    if (page.inflectionOf && page.inflectionOf.toLowerCase() !== page.word.toLowerCase()) {
+      try {
+        base = await resolveLemma(page.inflectionOf);
+      } catch {
+        partialFailure = true;
+      }
+    }
+
+    const result: WordInfo = {
+      word: page.word,
+      sourceLang: page.sourceLang,
+      sourceUrl: page.sourceUrl,
+      ipa: page.ipa,
+      audio: page.audio,
+      entries: page.entries,
+      ...(base ? { base } : {}),
+    };
+    if (!partialFailure) await deps.cache.put(cacheKey, result);
+    return result;
   }
-  await deps.cache.put(key, 'not-found');
+
+  for (const bf of baseForms(primaryKey)) {
+    const base = await resolveLemma(bf);
+    if (!base) continue;
+    const result: WordInfo = {
+      word: primaryKey,
+      sourceLang: base.sourceUrl.includes('vi.wiktionary.org') ? 'vi' : 'en',
+      sourceUrl: base.sourceUrl,
+      ipa: [],
+      audio: {},
+      entries: [],
+      base,
+    };
+    if (!partialFailure) await deps.cache.put(cacheKey, result);
+    return result;
+  }
+
+  if (!partialFailure) await deps.cache.put(cacheKey, 'not-found');
   return 'not-found';
 }

@@ -305,7 +305,7 @@ export class DictationApp {
     });
     return {
       lang,
-      lookup: (token) => lookupWord(token, { fetch: (url) => window.fetch(url), cache: parts.cache }),
+      lookup: (token) => lookupWord(token, { lang, fetch: (url) => window.fetch(url), cache: parts.cache }),
       translator: parts.translator,
       speech: parts.speech,
     };

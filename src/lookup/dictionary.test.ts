@@ -1,98 +1,86 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { baseForms, DICTIONARY_URL, lookupKey, lookupWord, parseEntries, trimToken, type WordInfo } from './dictionary';
+import {
+  baseForms,
+  lookupCandidates,
+  lookupKey,
+  lookupWord,
+  trimToken,
+  type WordInfo,
+} from './dictionary';
 
-const fixture = (word: string): unknown =>
-  JSON.parse(readFileSync(resolve(process.cwd(), `tests/fixtures/dictionary/${word}.json`), 'utf8'));
+const viHtml = (body: string) => `<div class="mw-parser-output"><div class="mw-heading mw-heading2"><h2>Tiếng Anh</h2></div>${body}</div>`;
 
-describe('parseEntries', () => {
-  it('keeps the parts of speech, IPA and first definition per part of speech of "hard"', () => {
-    expect(parseEntries(fixture('hard'))).toEqual({
-      word: 'hard',
-      partsOfSpeech: ['noun', 'adjective', 'adverb'],
-      ipa: [
-        { label: null, text: '/hɑːd/' },
-        { label: 'us', text: '/hɑɹd/' },
+const VI_HARD = viHtml(`
+  <div class="mw-heading mw-heading3"><h3>Cách phát âm</h3></div>
+  <ul><li>IPA: <span class="IPA">/ˈhɑːrd/</span></li></ul>
+  <table class="audiotable"><tr>
+    <td class="audiolinkinfo">Hoa Kỳ</td>
+    <td><audio><source src="//upload.wikimedia.org/wikipedia/commons/transcoded/7/78/En-us-hard.ogg/En-us-hard.ogg.mp3" type="audio/mpeg" /></audio></td>
+  </tr></table>
+  <div class="mw-heading mw-heading3"><h3>Tính từ</h3></div>
+  <ol><li>Cứng, rắn.</li></ol>
+`);
+
+const VI_WALKED = viHtml(`
+  <div class="mw-heading mw-heading3"><h3>Động từ</h3></div>
+  <ol><li><span class="use-with-mention">Quá khứ của <span class="mention"><a href="/wiki/walk" title="walk">walk</a></span></span></li></ol>
+`);
+
+const VI_WALK = viHtml(`
+  <div class="mw-heading mw-heading3"><h3>Cách phát âm</h3></div>
+  <ul><li>(<span class="usage-label-accent">phát âm giọng Anh chuẩn</span>) IPA: <span class="IPA">/wɔːk/</span></li></ul>
+  <table class="audiotable"><tr>
+    <td class="audiolinkinfo">Hoa Kỳ</td>
+    <td><audio><source src="//upload.wikimedia.org/wikipedia/commons/transcoded/1/11/En-us-walk.ogg/En-us-walk.ogg.mp3" type="audio/mpeg" /></audio></td>
+  </tr></table>
+  <div class="mw-heading mw-heading3"><h3>Động từ</h3></div>
+  <ol><li>Đi bộ.</li></ol>
+`);
+
+const VI_MONDAY = viHtml(`
+  <div class="mw-heading mw-heading3"><h3>Danh từ</h3></div>
+  <ol><li>Thứ Hai.</li></ol>
+`);
+
+const EN_TOC_WITH_PRON = {
+  parse: {
+    tocdata: {
+      sections: [
+        { tocLevel: 1, hLevel: 2, line: 'English', number: '1', index: '1' },
+        { tocLevel: 2, hLevel: 3, line: 'Pronunciation', number: '1.1', index: '2' },
       ],
-      definitions: [
-        { partOfSpeech: 'noun', text: 'A firm or paved beach or slope convenient for hauling vessels out of the water.' },
-        { partOfSpeech: 'adjective', text: '(of material or fluid) Having a severe property; presenting difficulty.' },
-        { partOfSpeech: 'adverb', text: '(manner) With much force or effort.' },
-      ],
-    });
-  });
+    },
+  },
+};
 
-  it('labels UK and US from the audio file names and drops unlabeled ones when both exist', () => {
-    expect(parseEntries(fixture('water'))?.ipa).toEqual([
-      { label: 'uk', text: '/ˈwɔːtə/' },
-      { label: 'us', text: '/ˈwɔtəɹ/' },
-    ]);
-  });
+const EN_HARD_PRON = `
+<div class="mw-parser-output">
+  <ul>
+    <li>(<span class="usage-label-accent">Received Pronunciation</span>) IPA: <span class="IPA">/hɑːd/</span></li>
+    <li><table class="audiotable"><tr>
+      <td>Audio (UK):</td>
+      <td><audio><source src="//upload.wikimedia.org/wikipedia/commons/transcoded/a/ad/En-uk-hard.ogg/En-uk-hard.ogg.mp3" type="audio/mpeg" /></audio></td>
+    </tr></table></li>
+    <li>(<span class="usage-label-accent">General American</span>) IPA: <span class="IPA">/hɑɹd/</span></li>
+    <li><table class="audiotable"><tr>
+      <td>Audio (US):</td>
+      <td><audio><source src="//upload.wikimedia.org/wikipedia/commons/transcoded/9/99/Other-us-hard.ogg/Other-us-hard.ogg.mp3" type="audio/mpeg" /></audio></td>
+    </tr></table></li>
+  </ul>
+</div>
+`;
 
-  it('skips phonetics without text and keeps one unlabeled IPA beside a single label', () => {
-    const json = [{ word: 'x', phonetics: [{ audio: 'x-us.mp3' }, { text: '/a/' }, { text: '/b/', audio: 'x-us.mp3' }], meanings: [] }];
-    expect(parseEntries(json)?.ipa).toEqual([
-      { label: null, text: '/a/' },
-      { label: 'us', text: '/b/' },
-    ]);
-    expect(parseEntries(fixture('tasks'))?.ipa).toEqual([{ label: 'uk', text: '/tæsks/' }]);
-  });
+const EN_PODCAST_DEFS = {
+  en: [
+    {
+      partOfSpeech: 'Noun',
+      language: 'English',
+      definitions: [{ definition: 'An audio program delivered over the Internet.' }],
+    },
+  ],
+};
 
-  it('ignores a later entry that is another word spelled the same ("does" of "doe")', () => {
-    const info = parseEntries(fixture('does'))!;
-    expect(info.ipa).toEqual([]);
-    expect(info.partsOfSpeech).toEqual(['verb']);
-    expect(info.definitions.map((d) => d.partOfSpeech)).toEqual(['verb']);
-  });
-
-  it('ignores a later entry pronounced differently, and keeps one pronounced the same', () => {
-    const m = (pos: string) => ({ partOfSpeech: pos, definitions: [{ definition: `${pos} def` }] });
-    const lead = [
-      { word: 'lead', phonetics: [{ text: '/liːd/' }], meanings: [m('verb')] },
-      { word: 'lead', phonetics: [{ text: '/lɛd/' }], meanings: [m('noun')] },
-    ];
-    expect(parseEntries(lead)).toMatchObject({ partsOfSpeech: ['verb'], ipa: [{ label: null, text: '/liːd/' }] });
-    expect(parseEntries(fixture('water'))?.partsOfSpeech).toEqual(['noun', 'verb']);
-  });
-
-  it('keeps at most two unlabeled IPA when nothing is labeled, without duplicates', () => {
-    const json = [
-      {
-        word: 'x',
-        phonetic: '/c/',
-        phonetics: [{ text: '/a/' }, { text: '/a/' }, { text: '/b/' }, { text: '/c/' }],
-        meanings: [],
-      },
-    ];
-    expect(parseEntries(json)?.ipa).toEqual([
-      { label: null, text: '/a/' },
-      { label: null, text: '/b/' },
-    ]);
-  });
-
-  it('falls back to the top-level phonetic', () => {
-    const json = [{ word: 'x', phonetic: '/z/', phonetics: [], meanings: [{ partOfSpeech: 'noun', definitions: [{ definition: 'A thing.' }] }] }];
-    expect(parseEntries(json)?.ipa).toEqual([{ label: null, text: '/z/' }]);
-  });
-
-  it('keeps at most three distinct parts of speech across entries', () => {
-    const m = (pos: string) => ({ partOfSpeech: pos, definitions: [{ definition: `${pos} def` }] });
-    const json = [
-      { word: 'x', phonetic: '/x/', phonetics: [], meanings: [m('verb'), m('noun')] },
-      { word: 'x', phonetic: '/x/', phonetics: [], meanings: [m('noun'), m('adjective'), m('adverb')] },
-    ];
-    const info = parseEntries(json)!;
-    expect(info.partsOfSpeech).toEqual(['verb', 'noun', 'adjective']);
-    expect(info.definitions.map((d) => d.text)).toEqual(['verb def', 'noun def', 'adjective def']);
-  });
-
-  it.each([[{ title: 'No Definitions Found' }], [[]], [null], ['nope']])('returns null for %j', (json) => {
-    expect(parseEntries(json)).toBeNull();
-  });
-});
-
-describe('trimToken and lookupKey', () => {
+describe('trimToken, lookupKey and lookupCandidates', () => {
   it.each([
     ['everyday,', 'everyday'],
     ["don't", "don't"],
@@ -107,13 +95,17 @@ describe('trimToken and lookupKey', () => {
     expect(lookupKey(token)).toBe(key);
   });
 
-  it.each(['—', '42', '...', ''])('%j has no lookup key', (token) => {
+  it.each(['—', '42', '...', ''])('%j has no lookup key or candidates', (token) => {
     expect(lookupKey(token)).toBeNull();
+    expect(lookupCandidates(token)).toEqual([]);
   });
 
-  it('trims edge punctuation but keeps the case for display', () => {
+  it('trims edge punctuation and returns lowercase then original case when uppercase letters exist', () => {
     expect(trimToken('London,')).toBe('London');
-    expect(trimToken('“Hello!”')).toBe('Hello');
+    expect(lookupCandidates('Hard,')).toEqual(['hard', 'Hard']);
+    expect(lookupCandidates('Monday')).toEqual(['monday', 'Monday']);
+    expect(lookupCandidates('I')).toEqual(['I']);
+    expect(lookupCandidates('water')).toEqual(['water']);
   });
 });
 
@@ -137,61 +129,176 @@ describe('baseForms', () => {
 describe('lookupWord', () => {
   const memoryCache = () => {
     const map = new Map<string, WordInfo | 'not-found'>();
-    return { map, get: async (w: string) => map.get(w), put: async (w: string, v: WordInfo | 'not-found') => void map.set(w, v) };
+    return {
+      map,
+      get: vi.fn(async (k: string) => map.get(k)),
+      put: vi.fn(async (k: string, v: WordInfo | 'not-found') => void map.set(k, v)),
+    };
   };
-  const response = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
-  const fakeFetch = (routes: Record<string, unknown>) =>
-    vi.fn(async (input: RequestInfo | URL) => {
-      const word = decodeURIComponent(String(input).slice(DICTIONARY_URL.length));
-      return word in routes ? response(200, routes[word]) : response(404, { title: 'No Definitions Found' });
+
+  const jsonRes = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+  const missingMw = () => jsonRes(200, { error: { code: 'missingtitle' } });
+
+  interface RouteConfig {
+    vi?: Record<string, string>;
+    enToc?: Record<string, unknown>;
+    enPron?: Record<string, string>;
+    enDef?: Record<string, unknown>;
+  }
+
+  function createRouter(cfg: RouteConfig) {
+    return vi.fn(async (urlStr: string): Promise<Response> => {
+      const u = new URL(urlStr);
+      if (u.hostname === 'vi.wiktionary.org') {
+        const page = u.searchParams.get('page') ?? '';
+        return page in (cfg.vi ?? {}) ? jsonRes(200, { parse: { title: page, text: cfg.vi![page] } }) : missingMw();
+      }
+      if (u.hostname === 'en.wiktionary.org' && u.pathname === '/w/api.php') {
+        const page = u.searchParams.get('page') ?? '';
+        const prop = u.searchParams.get('prop') ?? '';
+        if (prop === 'tocdata') {
+          return page in (cfg.enToc ?? {}) ? jsonRes(200, cfg.enToc![page]) : missingMw();
+        }
+        const section = u.searchParams.get('section') ?? '';
+        const key = `${page}#${section}`;
+        return key in (cfg.enPron ?? {}) ? jsonRes(200, { parse: { title: page, text: cfg.enPron![key] } }) : missingMw();
+      }
+      if (u.hostname === 'en.wiktionary.org' && u.pathname.startsWith('/api/rest_v1/page/definition/')) {
+        const page = decodeURIComponent(u.pathname.slice('/api/rest_v1/page/definition/'.length));
+        return page in (cfg.enDef ?? {}) ? jsonRes(200, cfg.enDef![page]) : jsonRes(404, { type: 'not_found' });
+      }
+      return jsonRes(404, {});
+    });
+  }
+
+  it('combines vi.wiktionary.org entry with missing UK pronunciation from en.wiktionary.org without overwriting vi audio, and caches under vi:<key>', async () => {
+    const cache = memoryCache();
+    const fetch = createRouter({
+      vi: { hard: VI_HARD },
+      enToc: { hard: EN_TOC_WITH_PRON },
+      enPron: { 'hard#2': EN_HARD_PRON },
     });
 
-  it('fetches the trimmed lowercase word once and serves it from the cache afterwards', async () => {
-    const cache = memoryCache();
-    const fetch = fakeFetch({ tasks: fixture('tasks') });
-    const first = await lookupWord('Tasks,', { fetch, cache });
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(String(fetch.mock.calls[0]![0])).toBe('https://api.dictionaryapi.dev/api/v2/entries/en/tasks');
-    expect(first).toMatchObject({ word: 'tasks', partsOfSpeech: ['noun', 'verb'] });
-    expect(cache.map.get('tasks')).toEqual(first);
-    expect(await lookupWord('tasks', { fetch, cache })).toEqual(first);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    const res = await lookupWord('hard,', { lang: 'vi', fetch, cache });
+    expect(res).not.toBe('not-found');
+    const info = res as WordInfo;
+    expect(info.word).toBe('hard');
+    expect(info.sourceLang).toBe('vi');
+    expect(info.sourceUrl).toBe('https://vi.wiktionary.org/wiki/hard#Tiếng_Anh');
+    expect(info.entries[0]!.partOfSpeech).toBe('Tính từ');
+    // UK audio & UK/US labeled IPA supplemented from en, while vi's own US audio is kept
+    expect(info.audio).toEqual({
+      uk: 'https://upload.wikimedia.org/wikipedia/commons/transcoded/a/ad/En-uk-hard.ogg/En-uk-hard.ogg.mp3',
+      us: 'https://upload.wikimedia.org/wikipedia/commons/transcoded/7/78/En-us-hard.ogg/En-us-hard.ogg.mp3',
+    });
+    expect(info.ipa).toEqual([
+      { label: 'uk', text: '/hɑːd/' },
+      { label: 'us', text: '/hɑɹd/' },
+    ]);
+    expect(cache.map.get('vi:hard')).toEqual(info);
+
+    const callsBefore = fetch.mock.calls.length;
+    expect(await lookupWord('hard', { lang: 'vi', fetch, cache })).toEqual(info);
+    expect(fetch).toHaveBeenCalledTimes(callsBefore);
   });
 
-  it('tries base forms after a 404 and caches the result under the word looked up', async () => {
+  it('expands 1-hop base entry for inflected words while never copying base audio onto surface word (Review Focus #2)', async () => {
     const cache = memoryCache();
-    const fetch = fakeFetch({ answer: fixture('hard') });
-    const result = await lookupWord('answered', { fetch, cache });
-    expect(fetch.mock.calls.map((c) => String(c[0]).slice(DICTIONARY_URL.length))).toEqual(['answered', 'answer']);
-    expect(result).toMatchObject({ word: 'hard' });
-    expect(cache.map.get('answered')).toEqual(result);
+    const fetch = createRouter({
+      vi: { walked: VI_WALKED, walk: VI_WALK },
+    });
+
+    const res = (await lookupWord('walked', { lang: 'vi', fetch, cache })) as WordInfo;
+    expect(res.word).toBe('walked');
+    expect(res.audio).toEqual({});
+    expect(res.base).toEqual({
+      word: 'walk',
+      sourceUrl: 'https://vi.wiktionary.org/wiki/walk#Tiếng_Anh',
+      ipa: [{ label: 'uk', text: '/wɔːk/' }],
+      entries: [{ partOfSpeech: 'Động từ', senses: [{ text: 'Đi bộ.', examples: [] }], idioms: [] }],
+    });
   });
 
-  it('gives up after three requests and caches "not-found"', async () => {
+  it('falls back to en.wiktionary.org when a modern word is missing on vi.wiktionary.org', async () => {
     const cache = memoryCache();
-    const fetch = fakeFetch({});
-    expect(await lookupWord('making', { fetch, cache })).toBe('not-found');
-    expect(fetch).toHaveBeenCalledTimes(3);
-    expect(cache.map.get('making')).toBe('not-found');
+    const fetch = createRouter({
+      enDef: { podcast: EN_PODCAST_DEFS },
+      enToc: { podcast: EN_TOC_WITH_PRON },
+      enPron: { 'podcast#2': EN_HARD_PRON },
+    });
+
+    const res = (await lookupWord('podcast', { lang: 'vi', fetch, cache })) as WordInfo;
+    expect(res.sourceLang).toBe('en');
+    expect(res.sourceUrl).toBe('https://en.wiktionary.org/wiki/podcast#English');
+    expect(res.entries[0]!.partOfSpeech).toBe('noun');
+    expect(res.audio.uk).toContain('En-uk-hard.ogg.mp3');
   });
 
-  it('rejects on a server error or a network failure without caching', async () => {
+  it('retries the original capitalized spelling for proper nouns like Monday when lowercase is missing', async () => {
     const cache = memoryCache();
-    await expect(lookupWord('hard', { fetch: vi.fn(async () => response(500, {})), cache })).rejects.toThrow();
+    const fetch = createRouter({ vi: { Monday: VI_MONDAY } });
+
+    const res = (await lookupWord('Monday.', { lang: 'vi', fetch, cache })) as WordInfo;
+    expect(res.word).toBe('Monday');
+    expect(res.entries[0]!.senses[0]!.text).toBe('Thứ Hai.');
+    expect(cache.map.get('vi:monday')).toEqual(res);
+  });
+
+  it('falls back to baseForms on 404 across both wikis, placing lemma under base with empty surface audio', async () => {
+    const cache = memoryCache();
+    const fetch = createRouter({ vi: { walk: VI_WALK } });
+
+    const res = (await lookupWord('walked', { lang: 'vi', fetch, cache })) as WordInfo;
+    expect(res.word).toBe('walked');
+    expect(res.entries).toEqual([]);
+    expect(res.audio).toEqual({});
+    expect(res.base?.word).toBe('walk');
+    expect(res.base?.entries[0]!.senses[0]!.text).toBe('Đi bộ.');
+  });
+
+  it('isolates cache keys by UI language so en UI queries en.wiktionary.org directly (Review Focus #3)', async () => {
+    const cache = memoryCache();
+    const fetch = createRouter({
+      vi: { hard: VI_HARD },
+      enDef: { hard: EN_PODCAST_DEFS },
+      enToc: { hard: EN_TOC_WITH_PRON },
+      enPron: { 'hard#2': EN_HARD_PRON },
+    });
+
+    const viRes = (await lookupWord('hard', { lang: 'vi', fetch, cache })) as WordInfo;
+    const enRes = (await lookupWord('hard', { lang: 'en', fetch, cache })) as WordInfo;
+    expect(viRes.sourceLang).toBe('vi');
+    expect(enRes.sourceLang).toBe('en');
+    expect(cache.map.has('vi:hard')).toBe(true);
+    expect(cache.map.has('en:hard')).toBe(true);
+  });
+
+  it('returns the vi entry without caching when supplemental en pronunciation fetch fails, and rejects on primary server/network errors', async () => {
+    const cache = memoryCache();
+    const partialFetch = vi.fn(async (urlStr: string) => {
+      const u = new URL(urlStr);
+      if (u.hostname === 'vi.wiktionary.org') return jsonRes(200, { parse: { title: 'hard', text: VI_HARD } });
+      throw new TypeError('en offline');
+    });
+
+    const partial = (await lookupWord('hard', { lang: 'vi', fetch: partialFetch, cache })) as WordInfo;
+    expect(partial.sourceLang).toBe('vi');
+    expect(partial.entries[0]!.partOfSpeech).toBe('Tính từ');
+    expect(cache.put).not.toHaveBeenCalled();
+
     await expect(
-      lookupWord('hard', {
-        fetch: vi.fn(async () => {
-          throw new TypeError('Failed to fetch');
-        }),
-        cache,
-      }),
+      lookupWord('hard', { lang: 'vi', fetch: vi.fn(async () => jsonRes(500, {})), cache }),
     ).rejects.toThrow();
     expect(cache.map.size).toBe(0);
   });
 
-  it('does not fetch tokens without letters', async () => {
-    const fetch = fakeFetch({});
-    expect(await lookupWord('42', { fetch, cache: memoryCache() })).toBe('not-found');
+  it('returns not-found without fetching when token has no letters, and caches not-found when nothing matches', async () => {
+    const cache = memoryCache();
+    const fetch = createRouter({});
+    expect(await lookupWord('42', { lang: 'vi', fetch, cache })).toBe('not-found');
     expect(fetch).not.toHaveBeenCalled();
+
+    expect(await lookupWord('zzzz', { lang: 'vi', fetch, cache })).toBe('not-found');
+    expect(cache.map.get('vi:zzzz')).toBe('not-found');
   });
 });
