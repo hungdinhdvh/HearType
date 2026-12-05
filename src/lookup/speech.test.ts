@@ -41,6 +41,13 @@ describe('pickVoice', () => {
     expect(pickVoice(voices.slice(0, -1), 'uk')?.name).toBe('Microsoft Libby Online (Natural) - English (United Kingdom)');
   });
 
+  it('prefers a voice on the device over an online one, so it still speaks offline (review #3)', () => {
+    const online = { name: 'Google UK English Female', lang: 'en-GB', localService: false };
+    expect(pickVoice([...MAC_VOICES, online], 'uk')?.name).toBe('Daniel');
+    expect(pickVoice([online, v('Flo (English (United Kingdom))', 'en-GB')], 'uk')?.name).toBe('Flo (English (United Kingdom))');
+    expect(pickVoice([online], 'uk')).toBe(online);
+  });
+
   it('matches en_GB written with an underscore, in any case', () => {
     expect(pickVoice([v('Daniel', 'en_GB')], 'uk')?.name).toBe('Daniel');
     expect(pickVoice([v('Kate', 'EN-gb')], 'uk')?.name).toBe('Kate');

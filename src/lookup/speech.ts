@@ -5,6 +5,8 @@ export interface VoiceLike {
   name: string;
   lang: string;
   default?: boolean;
+  /** false for online voices (Chrome's "Google …" voices on desktop): they need the network and send the word away. */
+  localService?: boolean;
 }
 
 export interface SpeechPort {
@@ -30,13 +32,15 @@ const NATURAL = new Set(
 const baseName = (name: string) => name.replace(/\s*\(.*$/, '').trim().toLowerCase();
 
 function rank(voice: VoiceLike): number {
-  if (/^google\b/i.test(voice.name)) return 0;
-  if (/\bmicrosoft\b/i.test(voice.name)) return 1;
-  if (NATURAL.has(baseName(voice.name))) return 2;
-  return 3;
+  // A voice on the device beats any online one: 🔊 keeps working offline and the word stays on the machine.
+  const online = voice.localService === false ? 10 : 0;
+  if (/^google\b/i.test(voice.name)) return online + 0;
+  if (/\bmicrosoft\b/i.test(voice.name)) return online + 1;
+  if (NATURAL.has(baseName(voice.name))) return online + 2;
+  return online + 3;
 }
 
-/** The most natural voice of the accent's region, or null; sound-effect voices are never picked. */
+/** The most natural voice of the accent's region on the device (an online one only if there is none), or null; sound-effect voices are never picked. */
 export function pickVoice<V extends VoiceLike>(voices: V[], accent: Accent): V | null {
   let best: V | null = null;
   for (const voice of voices) {
