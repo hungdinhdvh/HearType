@@ -271,6 +271,24 @@ describe('DictationApp', () => {
     expect(panelText()).toContain('Continue from sentence 2?');
   });
 
+  it('does not ask to resume when the saved position is sentence 1, and keeps the saved progress', async () => {
+    await saveProgress({
+      videoId: 'vid',
+      title: 'A talk',
+      track: { languageCode: 'en', kind: 'manual', vssId: '.en' },
+      sentenceCount: 3,
+      currentSentenceId: 1000,
+      sentences: { 7000: { status: 'done', firstCheckCorrect: 3, firstCheckTotal: 3 } },
+      segmentationEdits: [],
+      updatedAt: 1,
+    });
+    await startApp();
+    expect(panelText()).not.toContain('Continue from sentence');
+    expect(panelRoot()!.querySelector('textarea')).not.toBeNull();
+    expect(navValue()).toBe('1');
+    expect(panelRoot()!.querySelector('[data-testid="progress-bar"]')?.textContent).toContain('1 / 3');
+  });
+
   it('shows a notice when the video has no English captions', async () => {
     await startApp(fakeBridge({ ...INFO, captionTracks: [{ baseUrl: 'u', languageCode: 'fr', vssId: '.fr' }] }));
     await waitFor(() => expect(panelText()).toContain('This video has no English captions'));

@@ -222,7 +222,8 @@ export class DictationApp {
         track.kind,
         saved ? { progress: saved.sentences, edits: saved.segmentationEdits, currentSentenceId: saved.currentSentenceId } : undefined,
       );
-      p.resume = saved && !opts.autostart ? { sentenceNumber: p.state.index + 1 } : null;
+      // Nothing to choose at sentence 1: "continue" and "start over" would start at the same place.
+      p.resume = saved && !opts.autostart && p.state.index > 0 ? { sentenceNumber: p.state.index + 1 } : null;
       p.notices = p.notices.filter((n) => n !== 'loading');
       this.renderPanel(p);
       this.ensureHotkeys(p);
