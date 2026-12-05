@@ -20,8 +20,8 @@ describe('messages', () => {
 
 describe('createT', () => {
   it('fills in parameters', () => {
-    expect(createT('vi')('sentenceCounter', { n: 12, total: 148 })).toBe('Câu 12 / 148');
-    expect(createT('en')('sentenceCounter', { n: 1, total: 2 })).toBe('Sentence 1 / 2');
+    expect(createT('vi')('progressSummary', { done: 2, total: 14, percent: 14 })).toBe('2 / 14 câu · 14%');
+    expect(createT('en')('resumeQuestion', { n: 3 })).toBe('Continue from sentence 3?');
   });
   it('leaves unknown placeholders visible', () => {
     expect(createT('en')('accuracy')).toBe('{n}% accurate');

@@ -76,10 +76,17 @@ describe('main bridge', () => {
     await vi.waitFor(() => expect(seen).toHaveBeenCalledWith({ url: TT, body: '{"events":[]}' }));
   });
 
-  it('forwards setRate to the player', async () => {
+  it('forwards setRate to the player and sets video.playbackRate unless an ad is showing', async () => {
+    window.document.body.innerHTML = '<div id="movie_player"><video class="html5-main-video"></video></div>';
+    const video = window.document.querySelector('video')!;
     const bridge = connect();
-    await bridge.setRate(0.75);
-    expect(player.setPlaybackRate).toHaveBeenCalledWith(0.75);
+    await bridge.setRate(0.6);
+    expect(player.setPlaybackRate).toHaveBeenCalledWith(0.6);
+    expect(video.playbackRate).toBeCloseTo(0.6);
+
+    window.document.querySelector('#movie_player')!.classList.add('ad-showing');
+    await bridge.setRate(1.4);
+    expect(video.playbackRate).toBeCloseTo(0.6);
   });
 
   it('does not let a second hello take over the channel', async () => {

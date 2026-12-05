@@ -40,9 +40,13 @@ export function startMainBridge(
       case 'restoreCaptions':
         if (p) restoreCaptions(p, win.document);
         return null;
-      case 'setRate':
+      case 'setRate': {
         p?.setPlaybackRate?.(msg.rate);
+        const playerEl = win.document.querySelector('#movie_player');
+        const video = playerEl?.querySelector<HTMLVideoElement>('video.html5-main-video');
+        if (video && !playerEl?.classList.contains('ad-showing')) video.playbackRate = msg.rate;
         return null;
+      }
       default:
         return null;
     }

@@ -1,7 +1,10 @@
 /** The few video controls the session needs; an interface so playback logic is testable. */
 export interface PlayerPort {
   currentTimeMs(): number;
+  /** True when there is no video too. */
+  isPaused(): boolean;
   seekMs(ms: number): void;
+  setPlaybackRate(rate: number): void;
   play(): void;
   pause(): void;
   isAdShowing(): boolean;
@@ -14,9 +17,14 @@ export function createVideoPort(doc: Document, win: Window): PlayerPort {
   const video = () => doc.querySelector<HTMLVideoElement>('#movie_player video.html5-main-video');
   return {
     currentTimeMs: () => (video()?.currentTime ?? 0) * 1000,
+    isPaused: () => video()?.paused ?? true,
     seekMs(ms) {
       const v = video();
       if (v) v.currentTime = ms / 1000;
+    },
+    setPlaybackRate(rate) {
+      const v = video();
+      if (v) v.playbackRate = rate;
     },
     play() {
       void video()

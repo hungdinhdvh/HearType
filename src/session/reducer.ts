@@ -133,13 +133,8 @@ export function reduce(s: SessionState, a: SessionAction): Result {
       return { state: { ...withProgress(s, sentence.id, next), answerShown: true }, effects: [PERSIST] };
     }
 
-    case 'skip': {
-      const next: SentenceProgress = isFinished(p)
-        ? p!
-        : { firstCheckCorrect: 0, firstCheckTotal: 0, ...p, status: 'skipped' };
-      const state = withProgress(s, sentence.id, next);
-      return isLast ? { state, effects: [PERSIST] } : moveTo(state, s.index + 1);
-    }
+    case 'next':
+      return isLast ? unchanged(s) : moveTo(s, s.index + 1);
 
     case 'prev':
       return s.index > 0 ? moveTo(s, s.index - 1) : unchanged(s);

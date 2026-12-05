@@ -11,7 +11,8 @@ import './panel.css';
 import { ProgressBar } from './ProgressBar';
 import { ResultLine } from './ResultLine';
 import { ResumePrompt } from './ResumePrompt';
-import { SentenceList } from './SentenceList';
+import { SentenceBar, type PlaybackClock } from './SentenceBar';
+import { Transcript } from './Transcript';
 
 export type NoticeKey =
   | 'notEnglishAudio'
@@ -22,6 +23,8 @@ export type NoticeKey =
   | 'noSentences'
   | 'loading';
 
+type Tab = 'dictation' | 'transcript';
+
 export interface DictationPanelProps {
   layout: Layout;
   dark: boolean;
@@ -30,29 +33,32 @@ export interface DictationPanelProps {
   state: SessionState | null;
   trackKind: TrackKind;
   notices: NoticeKey[];
+  clock: PlaybackClock;
   rate: PlaybackRate;
   resume: { sentenceNumber: number } | null;
   dispatch(a: SessionAction): void;
-  onReplay(): void;
+  onTogglePlay(): void;
+  onSeek(ms: number): void;
   onRate(r: PlaybackRate): void;
   onSwapLayout(): void;
   onExit(): void;
   onResume(choice: 'continue' | 'restart'): void;
 }
 
-const RATES: PlaybackRate[] = [0.5, 0.75, 1];
-
 export function DictationPanel(p: DictationPanelProps): JSX.Element {
   const { t, state } = p;
-  const [listOpen, setListOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>('dictation');
   const [splitMode, setSplitMode] = useState(false);
+  /** Scoped to the sentence index where typing began, so moving to another sentence drops any stale draft. */
+  const [jumpDraft, setJumpDraft] = useState<{ index: number; value: string } | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const navInput = useRef<HTMLInputElement>(null);
 
   const index = state?.index ?? -1;
   useEffect(() => setSplitMode(false), [index, state?.answerShown]);
   useEffect(() => {
-    if (state && !p.resume) input.current?.focus({ preventScroll: true });
-  }, [index, !!p.resume, !!state]);
+    if (state && !p.resume && tab === 'dictation') input.current?.focus({ preventScroll: true });
+  }, [index, !!p.resume, !!state, tab]);
 
   const notices = p.notices.length > 0 && (
     <ul class="dp-notices">
@@ -75,8 +81,9 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
     </div>
   );
 
-  /** After any button click, typing goes on in the answer box (otherwise keys hit the button). */
+  /** After any button click in the Dictation view, typing goes on in the answer box. */
   const refocus = (e: MouseEvent) => {
+    if (tab !== 'dictation') return;
     if (e.target instanceof Element && e.target.closest('button')) input.current?.focus({ preventScroll: true });
   };
 
@@ -99,41 +106,152 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
   const sentence = currentSentence(state);
   const tokens = sentence.words.map((w) => w.text);
   const stats = computeStats(state.progress, state.sentences.length);
+  const isFirst = state.index === 0;
   const isLast = state.index === state.sentences.length - 1;
   const canAdvance = canAdvanceNow(state);
   const hasWrong = state.lastCheck?.statuses.includes('wrong') ?? false;
-  const listVisible = p.layout === 'side' || listOpen;
 
-  const controls = (
-    <div class="dp-controls">
-      <button type="button" class="dp-btn" onClick={p.onReplay} title="Ctrl">
-        ▶ {t('replay')}
-      </button>
-      <span class="dp-rates" role="group" aria-label={t('speed')}>
-        {RATES.map((r) => (
-          <button type="button" key={r} class="dp-rate" aria-pressed={p.rate === r} onClick={() => p.onRate(r)}>
-            {r}×
-          </button>
-        ))}
-      </span>
-      <button type="button" class="dp-btn dp-icon" title={`${t('previous')} (Alt+,)`} onClick={() => p.dispatch({ type: 'prev' })}>
-        ⏮
-      </button>
-    </div>
+  const tabsHeader = (
+    <header class="dp-tabs-bar" key="h">
+      <div class="dp-tablist" role="tablist" aria-label={t('panelTabs')}>
+        <button
+          type="button"
+          id="dp-tab-dictation"
+          role="tab"
+          class="dp-tab"
+          aria-selected={tab === 'dictation'}
+          onClick={() => setTab('dictation')}
+        >
+          {t('tabDictation')}
+        </button>
+        <button
+          type="button"
+          id="dp-tab-transcript"
+          role="tab"
+          class="dp-tab"
+          aria-selected={tab === 'transcript'}
+          onClick={() => setTab('transcript')}
+        >
+          {t('tabTranscript')}
+        </button>
+      </div>
+      {headActions}
+    </header>
   );
 
-  const counter = (
-    <div class="dp-head-main">
-      <b class="dp-counter">{t('sentenceCounter', { n: state.index + 1, total: state.sentences.length })}</b>
-      <span class={`dp-track dp-track-${p.trackKind}`}>{t(p.trackKind === 'asr' ? 'trackAsr' : 'trackManual')}</span>
-    </div>
-  );
+  const handleRate = (r: PlaybackRate) => {
+    p.onRate(r);
+    input.current?.focus({ preventScroll: true });
+  };
 
-  const body = p.resume ? (
+  const handlePickTranscript = (pickedIndex: number) => {
+    setTab('dictation');
+    p.dispatch({ type: 'goto', index: pickedIndex });
+  };
+
+  const currentNumber = String(state.index + 1);
+  const shownJump = jumpDraft?.index === state.index ? jumpDraft.value : currentNumber;
+
+  const resetJumpDraft = () => {
+    setJumpDraft(null);
+    if (navInput.current) navInput.current.value = currentNumber;
+  };
+
+  const commitJump = () => {
+    const raw = (navInput.current?.value ?? shownJump).trim();
+    const num = /^\d+$/.test(raw) ? Number(raw) : NaN;
+    setJumpDraft(null);
+    if (Number.isInteger(num) && num >= 1 && num <= state.sentences.length) {
+      if (navInput.current) navInput.current.value = String(num);
+      if (num - 1 !== state.index) p.dispatch({ type: 'goto', index: num - 1 });
+    } else if (navInput.current) {
+      navInput.current.value = currentNumber;
+    }
+    input.current?.focus({ preventScroll: true });
+  };
+
+  const cancelJump = () => {
+    resetJumpDraft();
+    input.current?.focus({ preventScroll: true });
+  };
+
+  const jumpDigits = Math.max(String(state.sentences.length).length, shownJump.length, 1);
+
+  const dictationBody = p.resume ? (
     <ResumePrompt t={t} sentenceNumber={p.resume.sentenceNumber} onResume={p.onResume} />
   ) : (
     <div class="dp-body">
-      {p.layout === 'side' && controls}
+      <div class="dp-nav">
+        <button
+          type="button"
+          class="dp-nav-btn"
+          disabled={isFirst}
+          aria-label={t('previous')}
+          title={`${t('previous')} (Alt+,)`}
+          onClick={() => p.dispatch({ type: 'prev' })}
+        >
+          ←
+        </button>
+        <form
+          class="dp-nav-pos"
+          data-testid="sentence-nav-pos"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            commitJump();
+          }}
+          onReset={(e) => {
+            e.preventDefault();
+            cancelJump();
+          }}
+        >
+          <input
+            ref={navInput}
+            type="text"
+            inputMode="numeric"
+            autocomplete="off"
+            class="dp-nav-input"
+            data-nav-input=""
+            aria-label={t('jumpToSentence')}
+            value={shownJump}
+            style={{ width: `calc(${jumpDigits}ch + 16px)` }}
+            onFocus={(e) => e.currentTarget.select()}
+            onInput={(e) => setJumpDraft({ index: state.index, value: e.currentTarget.value })}
+            onBlur={resetJumpDraft}
+            onKeyDown={(e) => {
+              if (e.isComposing || e.keyCode === 229) return;
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                e.currentTarget.form?.reset();
+              }
+            }}
+          />
+          <span class="dp-nav-total">/ {state.sentences.length}</span>
+        </form>
+        <button
+          type="button"
+          class="dp-nav-btn"
+          disabled={isLast}
+          aria-label={t('next')}
+          title={`${t('next')} (Alt+.)`}
+          onClick={() => p.dispatch({ type: 'next' })}
+        >
+          →
+        </button>
+        <span class={`dp-track dp-track-${p.trackKind}`}>{t(p.trackKind === 'asr' ? 'trackAsr' : 'trackManual')}</span>
+      </div>
+      <SentenceBar
+        range={{ startMs: sentence.startMs, endMs: sentence.endMs }}
+        clock={p.clock}
+        rate={p.rate}
+        t={t}
+        onToggle={p.onTogglePlay}
+        onSeek={p.onSeek}
+        onRate={handleRate}
+      />
       <textarea
         ref={input}
         class="dp-input"
@@ -167,13 +285,7 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
           <button type="button" class="dp-btn" onClick={() => p.dispatch({ type: 'reveal' })}>
             {t('reveal')}
           </button>
-          <button type="button" class="dp-btn" title="Alt+." onClick={() => p.dispatch({ type: 'skip' })}>
-            {t('skip')} →
-          </button>
         </div>
-        {p.layout === 'below' && (
-          <ProgressBar stats={stats} t={t} expanded={listOpen} onClick={() => setListOpen((o) => !o)} />
-        )}
       </div>
       <div class="dp-row-buttons dp-edit-buttons">
         {!isLast && (
@@ -188,25 +300,22 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
         )}
       </div>
       {stats.total > 0 && stats.completed === stats.total && <p class="dp-complete">{t('videoComplete')}</p>}
-      {p.layout === 'side' && <ProgressBar stats={stats} t={t} />}
-      {listVisible && <SentenceList state={state} t={t} onGoto={(index) => p.dispatch({ type: 'goto', index })} />}
+      <ProgressBar stats={stats} t={t} />
       <p class="dp-help">{t('hotkeyHelp')}</p>
     </div>
   );
 
   return root([
-    <header class="dp-head" key="h">
-      {p.layout === 'below' ? (
-        <div class="dp-head-main">
-          {counter}
-          {!p.resume && controls}
-        </div>
-      ) : (
-        counter
-      )}
-      {headActions}
-    </header>,
+    tabsHeader,
     notices || null,
-    <div key="b">{body}</div>,
+    tab === 'dictation' ? (
+      <div key="dictation" role="tabpanel" aria-labelledby="dp-tab-dictation">
+        {dictationBody}
+      </div>
+    ) : (
+      <div key="transcript" role="tabpanel" aria-labelledby="dp-tab-transcript">
+        <Transcript sentences={state.sentences} index={state.index} onPick={handlePickTranscript} />
+      </div>
+    ),
   ]);
 }

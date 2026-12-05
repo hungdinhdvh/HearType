@@ -126,7 +126,7 @@ describe('hint', () => {
   });
 });
 
-describe('reveal, skip, prev, goto', () => {
+describe('reveal, next, prev, goto', () => {
   it('reveal shows the answer and marks the sentence revealed', () => {
     const { state, effects } = run(fresh(), { type: 'reveal' });
     expect(state.answerShown).toBe(true);
@@ -137,15 +137,20 @@ describe('reveal, skip, prev, goto', () => {
     const { state } = run(fresh(), type('I went home today'), ENTER, { type: 'reveal' });
     expect(state.progress[A]?.status).toBe('done');
   });
-  it('skip marks skipped, keeps the first check and moves on', () => {
-    const { state, effects } = run(fresh(), type('I want'), ENTER, { type: 'skip' });
-    expect(state.progress[A]).toMatchObject({ status: 'skipped', firstCheckTotal: 4 });
+  it('next moves on and plays, leaving the status untouched', () => {
+    const before = run(fresh(), type('I want'), ENTER).state;
+    const { state, effects } = reduce(before, { type: 'next' });
+    expect(state.progress[A]).toEqual(before.progress[A]);
+    expect(state.progress[A]?.status).toBe('attempted');
     expect(state.index).toBe(1);
     expect(effects).toEqual([{ type: 'play', sentence: BASE[1] }, { type: 'persist' }]);
   });
-  it('skip keeps a done sentence done', () => {
-    const { state } = run(fresh(), type('I went home today'), ENTER, { type: 'skip' });
-    expect(state.progress[A]?.status).toBe('done');
+  it('next leaves an untouched sentence without progress', () => {
+    expect(run(fresh(), { type: 'next' }).state.progress).toEqual({});
+  });
+  it('next on the last sentence does nothing', () => {
+    const s = run(fresh(), { type: 'goto', index: 3 }).state;
+    expect(reduce(s, { type: 'next' })).toEqual({ state: s, effects: [] });
   });
   it('prev goes back and plays', () => {
     const { state, effects } = run(fresh(), { type: 'goto', index: 2 }, { type: 'prev' });

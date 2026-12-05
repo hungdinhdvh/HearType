@@ -125,6 +125,31 @@ describe('installHotkeys', () => {
     expect(e.defaultPrevented).toBe(true);
   });
 
+  it('submits or resets the sentence-jump form on Enter / Escape without firing check or leaking digits to YouTube', () => {
+    const form = document.createElement('form');
+    const navInput = document.createElement('input');
+    navInput.setAttribute('data-nav-input', '');
+    form.append(navInput);
+    host.shadowRoot!.append(form);
+
+    const onSubmit = vi.fn((e: Event) => e.preventDefault());
+    const onReset = vi.fn((e: Event) => e.preventDefault());
+    const pageListener = vi.fn();
+    form.addEventListener('submit', onSubmit);
+    form.addEventListener('reset', onReset);
+    document.addEventListener('keydown', pageListener);
+
+    press(navInput, 'keydown', { key: '2', code: 'Digit2' });
+    press(navInput, 'keydown', { key: 'Enter', code: 'Enter' });
+    press(navInput, 'keydown', { key: 'Escape', code: 'Escape' });
+    document.removeEventListener('keydown', pageListener);
+
+    expect(pageListener).not.toHaveBeenCalled();
+    expect(commands).toEqual([]);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onReset).toHaveBeenCalledTimes(1);
+  });
+
   it('works anywhere on the page for Ctrl and Alt+.', () => {
     press(document.body, 'keydown', { key: 'Control', code: 'ControlLeft', ctrlKey: true });
     press(document.body, 'keyup', { key: 'Control', code: 'ControlLeft' });

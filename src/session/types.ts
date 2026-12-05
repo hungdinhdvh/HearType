@@ -2,7 +2,7 @@ import type { SegEdit } from '../captions/edits';
 import type { Sentence, TrackKind } from '../captions/types';
 import type { CheckResult } from '../scoring/check';
 
-export type SentenceStatus = 'attempted' | 'done' | 'revealed' | 'skipped';
+export type SentenceStatus = 'attempted' | 'done' | 'revealed';
 
 export interface SentenceProgress {
   status: SentenceStatus;
@@ -33,7 +33,7 @@ export type SessionAction =
   | { type: 'enter' }
   | { type: 'hint' }
   | { type: 'reveal' }
-  | { type: 'skip' }
+  | { type: 'next' }
   | { type: 'prev' }
   | { type: 'goto'; index: number }
   | { type: 'ignoreWord'; wordIdx: number }

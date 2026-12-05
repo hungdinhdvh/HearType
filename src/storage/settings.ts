@@ -1,9 +1,16 @@
 import { storage } from '#imports';
-import { DEFAULT_SETTINGS, type Settings } from './schema';
+import { DEFAULT_SETTINGS, PLAYBACK_RATES, type PlaybackRate, type Settings } from './schema';
 
 const KEY = 'local:settings';
 
-const withDefaults = (s: Partial<Settings> | null): Settings => ({ ...DEFAULT_SETTINGS, ...s });
+const isPlaybackRate = (v: unknown): v is PlaybackRate =>
+  typeof v === 'number' && (PLAYBACK_RATES as readonly number[]).includes(v);
+
+const withDefaults = (s: Partial<Settings> | null): Settings => ({
+  ...DEFAULT_SETTINGS,
+  ...s,
+  playbackRate: isPlaybackRate(s?.playbackRate) ? s.playbackRate : DEFAULT_SETTINGS.playbackRate,
+});
 
 export async function getSettings(): Promise<Settings> {
   return withDefaults(await storage.getItem<Partial<Settings>>(KEY));

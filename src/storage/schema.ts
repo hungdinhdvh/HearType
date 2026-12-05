@@ -3,7 +3,8 @@ import type { TrackRef } from '../captions/types';
 import type { SentenceProgress } from '../session/types';
 
 export type Layout = 'side' | 'below';
-export type PlaybackRate = 0.5 | 0.75 | 1;
+export const PLAYBACK_RATES = [0.25, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.75, 2] as const;
+export type PlaybackRate = (typeof PLAYBACK_RATES)[number];
 
 export interface Settings {
   layout: Layout;

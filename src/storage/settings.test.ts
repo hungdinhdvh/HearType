@@ -10,9 +10,13 @@ describe('settings', () => {
     expect(await getSettings()).toEqual(DEFAULT_SETTINGS);
   });
   it('updates one field and keeps the others', async () => {
-    await updateSettings({ playbackRate: 0.75 });
-    expect(await updateSettings({ layout: 'below' })).toEqual({ ...DEFAULT_SETTINGS, layout: 'below', playbackRate: 0.75 });
-    expect(await getSettings()).toEqual({ ...DEFAULT_SETTINGS, layout: 'below', playbackRate: 0.75 });
+    await updateSettings({ playbackRate: 0.8 });
+    expect(await updateSettings({ layout: 'below' })).toEqual({ ...DEFAULT_SETTINGS, layout: 'below', playbackRate: 0.8 });
+    expect(await getSettings()).toEqual({ ...DEFAULT_SETTINGS, layout: 'below', playbackRate: 0.8 });
+  });
+  it('falls back to 1x when a stored playbackRate is not in the supported list', async () => {
+    await fakeBrowser.storage.local.set({ settings: { playbackRate: 0.75 } });
+    expect(await getSettings()).toEqual({ ...DEFAULT_SETTINGS, playbackRate: 1 });
   });
   it('fills in fields missing from older stored settings', async () => {
     await fakeBrowser.storage.local.set({ settings: { layout: 'below' } });

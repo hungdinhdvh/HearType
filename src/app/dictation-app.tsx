@@ -17,6 +17,7 @@ import { loadProgress, saveProgress } from '../storage/progress';
 import type { Layout, PlaybackRate, Settings } from '../storage/schema';
 import { getSettings, updateSettings } from '../storage/settings';
 import { DictationPanel, type NoticeKey } from '../ui/DictationPanel';
+import type { PlaybackClock } from '../ui/SentenceBar';
 import { StartButton } from '../ui/StartButton';
 import type { MainBridge } from '../youtube/bridge-client';
 import type { PlayerInfo } from '../youtube/bridge-protocol';
@@ -70,9 +71,17 @@ export class DictationApp {
   private startT: T = createT('en');
   private practice: Practice | null = null;
   private readonly player: SentencePlayer;
+  private readonly clock: PlaybackClock;
 
   constructor(private readonly deps: DictationAppDeps) {
     this.player = new SentencePlayer(deps.port);
+    this.clock = {
+      read: () => ({
+        timeMs: deps.port.currentTimeMs(),
+        playing: !deps.port.isAdShowing() && !deps.port.isPaused(),
+      }),
+      onFrame: (cb) => deps.port.onFrame(cb),
+    };
   }
 
   // ---------- start button ----------
@@ -217,6 +226,7 @@ export class DictationApp {
       p.notices = p.notices.filter((n) => n !== 'loading');
       this.renderPanel(p);
       this.ensureHotkeys(p);
+      this.player.setRate(s.playbackRate);
       void this.deps.bridge.setRate(s.playbackRate).catch(() => {});
       this.cueCurrentSentence(p);
     } catch (err) {
@@ -331,10 +341,12 @@ export class DictationApp {
         state={p.state}
         trackKind={p.track?.kind ?? 'manual'}
         notices={p.notices}
+        clock={this.clock}
         rate={p.settings.playbackRate}
         resume={p.resume}
         dispatch={(a) => this.dispatch(p, a)}
-        onReplay={() => this.replay(p)}
+        onTogglePlay={() => this.togglePlay(p)}
+        onSeek={(ms) => this.seek(p, ms)}
         onRate={(r) => void this.setRate(p, r)}
         onSwapLayout={() => void this.swapLayout(p)}
         onExit={() => void this.stop()}
@@ -366,9 +378,19 @@ export class DictationApp {
     if (p.state && !p.resume) this.player.play(currentSentence(p.state));
   }
 
+  private togglePlay(p: Practice): void {
+    if (!p.state || p.resume) return;
+    if (!this.deps.port.isAdShowing() && !this.deps.port.isPaused()) this.player.pause();
+    else this.player.resume(currentSentence(p.state));
+  }
+
+  private seek(p: Practice, ms: number): void {
+    if (p.state && !p.resume) this.player.seek(currentSentence(p.state), ms);
+  }
+
   private onCommand(p: Practice, c: HotkeyCommand): void {
     if (c === 'replay') this.replay(p);
-    else this.dispatch(p, { type: c === 'next' ? 'skip' : c === 'prev' ? 'prev' : 'enter' });
+    else this.dispatch(p, { type: c });
   }
 
   private ensureHotkeys(p: Practice): void {
@@ -413,6 +435,7 @@ export class DictationApp {
 
   private async setRate(p: Practice, rate: PlaybackRate): Promise<void> {
     p.settings = { ...p.settings, playbackRate: rate };
+    this.player.setRate(rate);
     this.renderPanel(p);
     await Promise.allSettled([updateSettings({ playbackRate: rate }), this.deps.bridge.setRate(rate)]);
   }

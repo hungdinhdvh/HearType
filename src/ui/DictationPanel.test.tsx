@@ -3,38 +3,109 @@ import { describe, expect, it, vi } from 'vitest';
 import { createT } from '../i18n';
 import type { SessionState } from '../session/types';
 import { DictationPanel, type DictationPanelProps } from './DictationPanel';
-import { EXAMPLE, manySentences, sessionOf } from './test-utils';
+import { EXAMPLE, FakeClock, manySentences, sessionOf } from './test-utils';
 
 const t = createT('vi');
 
 function renderPanel(over: Partial<DictationPanelProps> & { state: SessionState | null }) {
+  const clock = new FakeClock();
   const props: DictationPanelProps = {
     layout: 'side',
     dark: false,
     t,
     trackKind: 'manual',
     notices: [],
+    clock,
     rate: 1,
     resume: null,
     dispatch: vi.fn(),
-    onReplay: vi.fn(),
+    onTogglePlay: vi.fn(),
+    onSeek: vi.fn(),
     onRate: vi.fn(),
     onSwapLayout: vi.fn(),
     onExit: vi.fn(),
     onResume: vi.fn(),
     ...over,
   };
-  return { props, ...render(<DictationPanel {...props} />) };
+  return { clock, props, ...render(<DictationPanel {...props} />) };
 }
 
 const checked = () =>
-  sessionOf([EXAMPLE, 'Second one here.'], { type: 'input', value: 'so today i want to talk to you about some thing that change my life' }, { type: 'enter' });
+  sessionOf(
+    [EXAMPLE, 'Second one here.'],
+    { type: 'input', value: 'so today i want to talk to you about some thing that change my life' },
+    { type: 'enter' },
+  );
 
 describe('DictationPanel', () => {
-  it('shows the sentence counter and the caption kind', () => {
+  it('opens on the Dictation tab and shows the ← n / N → navigator and caption kind', () => {
     renderPanel({ state: sessionOf(manySentences(148), { type: 'goto', index: 11 }), trackKind: 'asr' });
-    expect(screen.getByText('Câu 12 / 148')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: t('tabDictation') }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: t('tabTranscript') }).getAttribute('aria-selected')).toBe('false');
+    expect((screen.getByLabelText(t('jumpToSentence')) as HTMLInputElement).value).toBe('12');
+    expect(screen.getByTestId('sentence-nav-pos').textContent).toBe('/ 148');
     expect(screen.getByText(t('trackAsr'))).toBeTruthy();
+  });
+
+  it('jumps to a specific sentence when typing a number and pressing Enter, and refocuses the answer box', () => {
+    const { props } = renderPanel({ state: sessionOf(manySentences(104), { type: 'goto', index: 1 }) });
+    const jump = screen.getByLabelText(t('jumpToSentence')) as HTMLInputElement;
+    const box = screen.getByPlaceholderText(t('inputPlaceholder'));
+    expect(jump.value).toBe('2');
+
+    jump.focus();
+    fireEvent.input(jump, { target: { value: '45' } });
+    fireEvent.keyDown(jump, { key: 'Enter', code: 'Enter' });
+    expect(props.dispatch).toHaveBeenCalledWith({ type: 'goto', index: 44 });
+    expect(document.activeElement).toBe(box);
+  });
+
+  it('does not reset the current sentence on Enter when the number is unchanged, and reverts invalid numbers', () => {
+    const { props } = renderPanel({ state: sessionOf(manySentences(104), { type: 'goto', index: 1 }) });
+    const jump = screen.getByLabelText(t('jumpToSentence')) as HTMLInputElement;
+
+    fireEvent.keyDown(jump, { key: 'Enter', code: 'Enter' });
+    expect(props.dispatch).not.toHaveBeenCalled();
+
+    for (const bad of ['0', '105', 'abc', '']) {
+      fireEvent.input(jump, { target: { value: bad } });
+      fireEvent.keyDown(jump, { key: 'Enter', code: 'Enter' });
+      expect(props.dispatch).not.toHaveBeenCalled();
+      expect(jump.value).toBe('2');
+    }
+
+    fireEvent.input(jump, { target: { value: '50' } });
+    fireEvent.keyDown(jump, { key: 'Escape', code: 'Escape' });
+    expect(props.dispatch).not.toHaveBeenCalled();
+    expect(jump.value).toBe('2');
+
+    fireEvent.input(jump, { target: { value: '60' } });
+    fireEvent.blur(jump);
+    expect(props.dispatch).not.toHaveBeenCalled();
+    expect(jump.value).toBe('2');
+  });
+
+  it('disables ← on the first sentence and → on the last, and dispatches prev / next', () => {
+    const first = renderPanel({ state: sessionOf(manySentences(3)) });
+    expect((screen.getByLabelText(t('previous')) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText(t('next')) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByLabelText(t('next')));
+    expect(first.props.dispatch).toHaveBeenCalledWith({ type: 'next' });
+    first.unmount();
+
+    const last = renderPanel({ state: sessionOf(manySentences(3), { type: 'goto', index: 2 }) });
+    expect((screen.getByLabelText(t('previous')) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByLabelText(t('next')) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText(t('previous')));
+    expect(last.props.dispatch).toHaveBeenCalledWith({ type: 'prev' });
+  });
+
+  it('does not render the old Skip, Replay or SentenceList UI', () => {
+    renderPanel({ state: sessionOf(manySentences(5)), layout: 'side' });
+    expect(screen.queryByTestId('sentence-list')).toBeNull();
+    expect(screen.queryByText(/Bỏ qua/)).toBeNull();
+    expect(screen.queryByText(/Nghe lại/)).toBeNull();
+    expect(screen.queryByText(/Câu 1 \/ 5/)).toBeNull();
   });
 
   it('shows masked wrong words that can be skipped after a check', () => {
@@ -68,7 +139,7 @@ describe('DictationPanel', () => {
     expect(screen.getByText(`${t('next')} →`)).toBeTruthy();
   });
 
-  it.each(['hint', 'check', 'replay', 'reveal'] as const)('puts focus back in the answer box after clicking %s', (key) => {
+  it.each(['hint', 'check', 'reveal'] as const)('puts focus back in the answer box after clicking %s', (key) => {
     renderPanel({ state: sessionOf([EXAMPLE, 'Second one here.']) });
     const box = screen.getByPlaceholderText(t('inputPlaceholder'));
     const button = screen.getByText((text) => text.includes(t(key)), { selector: 'button' });
@@ -77,30 +148,63 @@ describe('DictationPanel', () => {
     expect(document.activeElement).toBe(box);
   });
 
-  it('puts focus back in the answer box after picking a speed', () => {
+  it('puts focus back in the answer box after clicking play or picking a speed', () => {
     renderPanel({ state: sessionOf([EXAMPLE]) });
-    const button = screen.getByText('0.5×');
-    button.focus();
-    fireEvent.click(button);
-    expect(document.activeElement).toBe(screen.getByPlaceholderText(t('inputPlaceholder')));
+    const box = screen.getByPlaceholderText(t('inputPlaceholder'));
+    const playBtn = screen.getByLabelText(t('play'));
+    playBtn.focus();
+    fireEvent.click(playBtn);
+    expect(document.activeElement).toBe(box);
+
+    fireEvent.click(screen.getByLabelText(t('speed')));
+    const option = screen.getByText(t('speedOption', { rate: 0.6 }));
+    option.focus();
+    fireEvent.click(option);
+    expect(document.activeElement).toBe(box);
   });
 
-  it('wires the action buttons', () => {
+  it('wires the action buttons and play bar callbacks', () => {
     const { props } = renderPanel({ state: sessionOf([EXAMPLE, 'Second one here.']) });
     fireEvent.click(screen.getByText(t('check')));
     fireEvent.click(screen.getByText(t('hint')));
     fireEvent.click(screen.getByText(t('reveal')));
-    fireEvent.click(screen.getByText(`${t('skip')} →`));
     fireEvent.click(screen.getByText(t('mergeNext')));
-    expect((props.dispatch as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0].type)).toEqual(['enter', 'hint', 'reveal', 'skip', 'merge']);
-    fireEvent.click(screen.getByText(`▶ ${t('replay')}`));
-    expect(props.onReplay).toHaveBeenCalled();
-    fireEvent.click(screen.getByText('0.75×'));
-    expect(props.onRate).toHaveBeenCalledWith(0.75);
+    expect((props.dispatch as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0].type)).toEqual(['enter', 'hint', 'reveal', 'merge']);
+    fireEvent.click(screen.getByLabelText(t('play')));
+    expect(props.onTogglePlay).toHaveBeenCalled();
+    fireEvent.input(screen.getByLabelText(t('seek')), { target: { value: '500' } });
+    expect(props.onSeek).toHaveBeenCalledWith(1500);
+    fireEvent.click(screen.getByLabelText(t('speed')));
+    fireEvent.click(screen.getByText(t('speedOption', { rate: 1.3 })));
+    expect(props.onRate).toHaveBeenCalledWith(1.3);
     fireEvent.click(screen.getByText(t('swapLayout')));
     expect(props.onSwapLayout).toHaveBeenCalled();
     fireEvent.click(screen.getByText(t('exit')));
     expect(props.onExit).toHaveBeenCalled();
+  });
+
+  it('switches to Full transcript, shows every sentence unmasked, and jumps back on click', () => {
+    const state = sessionOf(['First line.', 'Second line.', 'Third line.'], { type: 'goto', index: 1 });
+    const { props } = renderPanel({ state });
+    expect(screen.queryByTestId('transcript-row')).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: t('tabTranscript') }));
+    const rows = screen.getAllByTestId('transcript-row');
+    expect(rows.map((r) => r.textContent)).toEqual(['First line.', 'Second line.', 'Third line.']);
+    expect(rows[1]!.getAttribute('aria-current')).toBe('true');
+
+    fireEvent.click(rows[2]!);
+    expect(props.dispatch).toHaveBeenCalledWith({ type: 'goto', index: 2 });
+    expect(screen.getByRole('tab', { name: t('tabDictation') }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByPlaceholderText(t('inputPlaceholder'))).toBeTruthy();
+  });
+
+  it('keeps the resume prompt on Dictation when picking a transcript row while resume is pending (Review Focus #5)', () => {
+    const { props } = renderPanel({ state: sessionOf(manySentences(4)), resume: { sentenceNumber: 2 } });
+    fireEvent.click(screen.getByRole('tab', { name: t('tabTranscript') }));
+    fireEvent.click(screen.getAllByTestId('transcript-row')[3]!);
+    expect(props.dispatch).toHaveBeenCalledWith({ type: 'goto', index: 3 });
+    expect(screen.getByText('Tiếp tục từ câu 2?')).toBeTruthy();
   });
 
   it('offers merging except on the last sentence', () => {
@@ -131,18 +235,6 @@ describe('DictationPanel', () => {
     expect(screen.getByText(t('videoComplete'))).toBeTruthy();
   });
 
-  it('hides the sentence list in the below layout until the progress bar is clicked', () => {
-    renderPanel({ state: sessionOf(manySentences(5)), layout: 'below' });
-    expect(screen.queryByTestId('sentence-list')).toBeNull();
-    fireEvent.click(screen.getByTestId('progress-bar'));
-    expect(screen.getByTestId('sentence-list')).toBeTruthy();
-  });
-
-  it('always shows the sentence list in the side layout', () => {
-    renderPanel({ state: sessionOf(manySentences(5)), layout: 'side' });
-    expect(screen.getByTestId('sentence-list')).toBeTruthy();
-  });
-
   it('asks whether to resume', () => {
     const { props } = renderPanel({ state: sessionOf(manySentences(5)), resume: { sentenceNumber: 3 } });
     expect(screen.getByText('Tiếp tục từ câu 3?')).toBeTruthy();
@@ -163,8 +255,11 @@ describe('DictationPanel', () => {
     expect(props.onExit).toHaveBeenCalled();
   });
 
-  it('shows notices above a session', () => {
+  it('shows notices under the tab bar in both tabs', () => {
     renderPanel({ state: sessionOf([EXAMPLE]), notices: ['tracksChanged', 'saveFailed'] });
+    expect(screen.getByText(t('tracksChanged'))).toBeTruthy();
+    expect(screen.getByText(t('saveFailed'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: t('tabTranscript') }));
     expect(screen.getByText(t('tracksChanged'))).toBeTruthy();
     expect(screen.getByText(t('saveFailed'))).toBeTruthy();
   });

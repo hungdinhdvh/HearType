@@ -86,8 +86,10 @@ export function installHotkeys(win: Window, host: HTMLElement, onCommand: (c: Ho
 
   const onKey = (e: KeyboardEvent) => {
     const path = e.composedPath();
+    const target = path[0];
     const inPanel = path.includes(host);
-    const editable = isEditable(path[0]);
+    const inNavInput = inPanel && target instanceof HTMLInputElement && target.hasAttribute('data-nav-input');
+    const editable = isEditable(target);
     const decision = machine.handle(
       {
         type: e.type as KeyEventLike['type'],
@@ -101,11 +103,20 @@ export function installHotkeys(win: Window, host: HTMLElement, onCommand: (c: Ho
         keyCode: e.keyCode,
         repeat: e.repeat,
       },
-      { inPanelInput: inPanel && editable, inOtherEditable: !inPanel && editable },
+      { inPanelInput: inPanel && editable && !inNavInput, inOtherEditable: !inPanel && editable },
     );
     if (decision.preventDefault) e.preventDefault();
     if (decision.stopPropagation || inPanel) e.stopPropagation();
     if (decision.command) onCommand(decision.command);
+    else if (inNavInput && e.type === 'keydown' && !e.isComposing && e.keyCode !== 229) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        target.form?.requestSubmit();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        target.form?.reset();
+      }
+    }
   };
   const onReset = () => machine.reset();
 

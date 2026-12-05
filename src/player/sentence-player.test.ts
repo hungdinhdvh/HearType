@@ -5,13 +5,23 @@ import { AD_POLL_MS, createVideoPort, waitWhileAd, type PlayerPort } from './vid
 class FakePort implements PlayerPort {
   t = 0;
   ad = false;
+  paused = true;
+  rate = 1;
   frames = new Set<() => void>();
   seekMs = vi.fn((ms: number) => {
     this.t = ms;
   });
-  play = vi.fn();
-  pause = vi.fn();
+  setPlaybackRate = vi.fn((r: number) => {
+    this.rate = r;
+  });
+  play = vi.fn(() => {
+    this.paused = false;
+  });
+  pause = vi.fn(() => {
+    this.paused = true;
+  });
   currentTimeMs = () => this.t;
+  isPaused = () => this.paused;
   isAdShowing = () => this.ad;
   onFrame(cb: () => void) {
     this.frames.add(cb);
@@ -145,6 +155,109 @@ describe('SentencePlayer', () => {
   });
 });
 
+describe('SentencePlayer: play bar controls', () => {
+  const S = { startMs: 5000, endMs: 8000 };
+
+  it('resume continues mid-sentence without seeking, and stops at the end', () => {
+    port.t = 6500;
+    player.resume(S);
+    expect(port.seekMs).not.toHaveBeenCalled();
+    expect(port.play).toHaveBeenCalledTimes(1);
+    port.frameAt(8000 + TAIL_MS);
+    expect(port.pause).toHaveBeenCalledTimes(1);
+    expect(port.frames.size).toBe(0);
+  });
+
+  it('resume from the cue point (just before the sentence) does not seek', () => {
+    port.t = 5000 - LEAD_IN_MS;
+    player.resume(S);
+    expect(port.seekMs).not.toHaveBeenCalled();
+    expect(port.play).toHaveBeenCalled();
+  });
+
+  it('resume after the end of the sentence replays it from the start', () => {
+    port.t = 8000 + TAIL_MS;
+    player.resume(S);
+    expect(port.seekMs).toHaveBeenCalledWith(5000 - LEAD_IN_MS);
+    expect(port.play).toHaveBeenCalled();
+  });
+
+  it('resume from outside the sentence starts it', () => {
+    port.t = 60000;
+    player.resume(S);
+    expect(port.seekMs).toHaveBeenCalledWith(5000 - LEAD_IN_MS);
+    expect(player.active).toBe(true);
+  });
+
+  it('resume waits out an ad like play', () => {
+    port.ad = true;
+    port.t = 6500;
+    player.resume(S);
+    expect(port.play).not.toHaveBeenCalled();
+    port.ad = false;
+    port.frameAt(1000);
+    expect(port.seekMs).toHaveBeenCalledWith(5000 - LEAD_IN_MS);
+    expect(port.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('pause pauses the video and stops watching', () => {
+    player.play(S);
+    player.pause();
+    expect(port.pause).toHaveBeenCalledTimes(1);
+    expect(player.active).toBe(false);
+    expect(port.frames.size).toBe(0);
+  });
+
+  it('seek while playing clamps to the sentence and still stops at its end', () => {
+    player.play(S);
+    player.seek(S, 99999);
+    expect(port.seekMs).toHaveBeenLastCalledWith(8000);
+    player.seek(S, 6000);
+    expect(port.seekMs).toHaveBeenLastCalledWith(6000);
+    port.frameAt(7000);
+    expect(port.pause).not.toHaveBeenCalled();
+    port.frameAt(8000 + TAIL_MS);
+    expect(port.pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('seek while the learner plays with YouTube controls takes over the end-of-sentence stop', () => {
+    port.paused = false;
+    player.seek(S, 7000);
+    expect(player.active).toBe(true);
+    port.frameAt(8000 + TAIL_MS);
+    expect(port.pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('seek while paused only moves the playhead', () => {
+    player.seek(S, 1000);
+    expect(port.seekMs).toHaveBeenCalledWith(5000);
+    expect(port.play).not.toHaveBeenCalled();
+    expect(player.active).toBe(false);
+    expect(port.frames.size).toBe(0);
+  });
+
+  it('seek is ignored while an ad shows', () => {
+    port.ad = true;
+    player.seek(S, 6000);
+    expect(port.seekMs).not.toHaveBeenCalled();
+  });
+
+  it('applies arbitrary playback rates on the video and waits out ads before changing rate', () => {
+    player.setRate(0.6);
+    expect(port.setPlaybackRate).toHaveBeenCalledWith(0.6);
+
+    port.setPlaybackRate.mockClear();
+    port.ad = true;
+    player.setRate(1.3);
+    expect(port.setPlaybackRate).not.toHaveBeenCalled();
+
+    player.play(S);
+    port.ad = false;
+    port.frameAt(0);
+    expect(port.setPlaybackRate).toHaveBeenCalledWith(1.3);
+  });
+});
+
 describe('createVideoPort', () => {
   it('drives the main video element of the player', () => {
     document.body.innerHTML = '<div id="movie_player" class="ad-showing"><video class="html5-main-video"></video></div>';
@@ -153,13 +266,16 @@ describe('createVideoPort', () => {
     const pause = vi.spyOn(video, 'pause').mockImplementation(() => {});
     const port = createVideoPort(document, window);
     port.seekMs(4900);
+    port.setPlaybackRate(0.8);
     expect(video.currentTime).toBeCloseTo(4.9);
+    expect(video.playbackRate).toBeCloseTo(0.8);
     expect(port.currentTimeMs()).toBeCloseTo(4900);
     port.play();
     port.pause();
     expect(play).toHaveBeenCalled();
     expect(pause).toHaveBeenCalled();
     expect(port.isAdShowing()).toBe(true);
+    expect(port.isPaused()).toBe(video.paused);
   });
   it('is inert when there is no video', () => {
     document.body.innerHTML = '';
@@ -167,10 +283,12 @@ describe('createVideoPort', () => {
     expect(port.currentTimeMs()).toBe(0);
     expect(() => {
       port.seekMs(1);
+      port.setPlaybackRate(1.2);
       port.play();
       port.pause();
     }).not.toThrow();
     expect(port.isAdShowing()).toBe(false);
+    expect(port.isPaused()).toBe(true);
   });
   it('calls frame callbacks until unsubscribed', async () => {
     const port = createVideoPort(document, window);

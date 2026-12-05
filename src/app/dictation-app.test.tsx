@@ -40,7 +40,9 @@ function fakeBridge(info: PlayerInfo | null = INFO, captured: CapturedTimedtext[
 function fakePort() {
   return {
     currentTimeMs: () => 0,
+    isPaused: (): boolean => true,
     seekMs: vi.fn<(ms: number) => void>(),
+    setPlaybackRate: vi.fn<(rate: number) => void>(),
     play: vi.fn<() => void>(),
     pause: vi.fn<() => void>(),
     isAdShowing: (): boolean => false,
@@ -58,6 +60,7 @@ const PAGE = `
 const panelHost = () => document.querySelector('dictation-practice-panel');
 const panelRoot = () => panelHost()?.shadowRoot ?? null;
 const panelText = () => panelRoot()?.textContent ?? '';
+const navValue = () => panelRoot()?.querySelector<HTMLInputElement>('.dp-nav-input')?.value ?? '';
 
 let ctx: ContentScriptContext;
 let app: DictationApp;
@@ -130,12 +133,70 @@ describe('DictationApp', () => {
   it('opens the panel in the right column, paused at the first sentence', async () => {
     const { port, bridge } = await startApp();
     expect(document.querySelector('#secondary > dictation-practice-panel')).not.toBeNull();
-    expect(panelText()).toContain('Sentence 1 / 3');
+    expect(navValue()).toBe('1');
+    expect(panelText()).toContain('/ 3');
     expect(document.documentElement.hasAttribute('data-dp-active')).toBe(true);
     expect(port.seekMs).toHaveBeenCalledWith(900);
     expect(port.pause).toHaveBeenCalled();
     expect(port.play).not.toHaveBeenCalled();
     expect(bridge.setRate).toHaveBeenCalledWith(1);
+  });
+
+  it('navigates to the next sentence with → and plays it', async () => {
+    const { port } = await startApp();
+    port.seekMs.mockClear();
+    port.play.mockClear();
+    const nextBtn = [...panelRoot()!.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Next sentence')!;
+    fireEvent.click(nextBtn);
+    expect(navValue()).toBe('2');
+    expect(port.seekMs).toHaveBeenCalledWith(3900);
+    expect(port.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('jumps directly to a typed sentence number on Enter through the global hotkey guard', async () => {
+    const { port } = await startApp();
+    port.seekMs.mockClear();
+    port.play.mockClear();
+    const jump = panelRoot()!.querySelector<HTMLInputElement>('.dp-nav-input')!;
+    fireEvent.input(jump, { target: { value: '3' } });
+    jump.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, composed: true, cancelable: true }));
+    expect(navValue()).toBe('3');
+    expect(port.seekMs).toHaveBeenCalledWith(6900);
+    expect(port.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('plays, pauses and seeks through the sentence play bar', async () => {
+    let paused = true;
+    let t = 900;
+    const port = {
+      ...fakePort(),
+      currentTimeMs: () => t,
+      isPaused: () => paused,
+      seekMs: vi.fn((ms: number) => {
+        t = ms;
+      }),
+      play: vi.fn(() => {
+        paused = false;
+      }),
+      pause: vi.fn(() => {
+        paused = true;
+      }),
+    };
+    await startApp(fakeBridge(), port);
+    port.seekMs.mockClear();
+    port.pause.mockClear();
+
+    const playBtn = panelRoot()!.querySelector<HTMLButtonElement>('.dp-play')!;
+    fireEvent.click(playBtn);
+    expect(port.play).toHaveBeenCalledTimes(1);
+    expect(port.seekMs).not.toHaveBeenCalled();
+
+    const range = panelRoot()!.querySelector<HTMLInputElement>('input.dp-seek')!;
+    fireEvent.input(range, { target: { value: '800' } });
+    expect(port.seekMs).toHaveBeenCalledWith(1800);
+
+    fireEvent.click(playBtn);
+    expect(port.pause).toHaveBeenCalledTimes(1);
   });
 
   it('waits for a pre-roll ad to end before cueing the first sentence (spec 5.6)', async () => {
@@ -150,7 +211,7 @@ describe('DictationApp', () => {
       },
     };
     await startApp(fakeBridge(), port);
-    expect(panelText()).toContain('Sentence 1 / 3');
+    expect(navValue()).toBe('1');
     expect(port.seekMs).not.toHaveBeenCalled();
     expect(port.pause).not.toHaveBeenCalled();
     ad = false;
@@ -239,7 +300,7 @@ describe('DictationApp', () => {
   it('puts CC back as soon as the captions are loaded, not only on exit (anti-goal: CC left on)', async () => {
     const { bridge } = await startApp();
     expect(bridge.restoreCaptions).toHaveBeenCalledTimes(1);
-    expect(panelText()).toContain('Sentence 1 / 3');
+    expect(navValue()).toBe('1');
   });
 
   it('puts CC back when loading the captions failed', async () => {

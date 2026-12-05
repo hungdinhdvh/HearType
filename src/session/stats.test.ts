@@ -8,7 +8,7 @@ describe('computeStats', () => {
         {
           1: { status: 'done', firstCheckCorrect: 8, firstCheckTotal: 10 },
           2: { status: 'revealed', firstCheckCorrect: 0, firstCheckTotal: 5 },
-          3: { status: 'skipped', firstCheckCorrect: 0, firstCheckTotal: 0 },
+          3: { status: 'attempted', firstCheckCorrect: 0, firstCheckTotal: 0 },
         },
         4,
       ),
