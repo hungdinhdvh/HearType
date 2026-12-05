@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createSpeechPort, pickVoice, type VoiceLike } from './speech';
+import { createSpeechPort, pickVoice, type AudioLike, type VoiceLike } from './speech';
 
 const v = (name: string, lang: string): VoiceLike => ({ name, lang });
 
@@ -18,6 +18,9 @@ const MAC_VOICES = [
   v('Flo (English (United Kingdom))', 'en-GB'),
   v('Flo (English (United States))', 'en-US'),
 ];
+
+const US_MP3 = 'https://upload.wikimedia.org/wikipedia/commons/transcoded/7/78/En-us-hard.ogg/En-us-hard.ogg.mp3';
+const UK_MP3 = 'https://upload.wikimedia.org/wikipedia/commons/transcoded/a/ad/En-uk-hard.ogg/En-uk-hard.ogg.mp3';
 
 describe('pickVoice', () => {
   it('picks Daniel for UK from the Mac voices', () => {
@@ -65,14 +68,41 @@ describe('createSpeechPort', () => {
     voice: unknown = null;
     constructor(public text: string) {}
   }
+
+  class FakeAudio implements AudioLike {
+    currentTime = 4;
+    pause = vi.fn();
+    playImpl: () => Promise<void> = () => Promise.resolve();
+    play = vi.fn(() => this.playImpl());
+    private errorListeners: (() => void)[] = [];
+    constructor(public src?: string) {}
+    addEventListener(type: 'error', cb: () => void): void {
+      if (type === 'error') this.errorListeners.push(cb);
+    }
+    emitError(): void {
+      for (const cb of this.errorListeners) cb();
+    }
+  }
+
   const fakeWindow = (voices: VoiceLike[]) => {
     const speechSynthesis = { getVoices: vi.fn(() => voices), cancel: vi.fn(), speak: vi.fn() };
-    return { speechSynthesis, win: { speechSynthesis, SpeechSynthesisUtterance: FakeUtterance } as never };
+    const audios: FakeAudio[] = [];
+    const AudioCtor = vi.fn(function (src?: string) {
+      const a = new FakeAudio(src);
+      audios.push(a);
+      return a;
+    }) as unknown as new (src?: string) => AudioLike;
+    return {
+      speechSynthesis,
+      audios,
+      AudioCtor,
+      win: { speechSynthesis, SpeechSynthesisUtterance: FakeUtterance as unknown as typeof SpeechSynthesisUtterance, Audio: AudioCtor },
+    };
   };
 
-  it('cancels what is speaking, then speaks the word with the picked voice and its language', () => {
+  it('cancels what is speaking, then speaks the word with the picked voice and its language when no audioUrl is given', () => {
     const { speechSynthesis, win } = fakeWindow(MAC_VOICES);
-    createSpeechPort(win).speak('hard', 'uk');
+    createSpeechPort(win as never).speak('hard', 'uk');
     expect(speechSynthesis.cancel).toHaveBeenCalledTimes(1);
     expect(speechSynthesis.speak).toHaveBeenCalledTimes(1);
     expect(speechSynthesis.cancel.mock.invocationCallOrder[0]).toBeLessThan(speechSynthesis.speak.mock.invocationCallOrder[0]!);
@@ -80,9 +110,92 @@ describe('createSpeechPort', () => {
     expect(utterance).toMatchObject({ text: 'hard', lang: 'en-GB', voice: MAC_VOICES[0] });
   });
 
+  it('plays the Wikimedia audio URL instead of speechSynthesis when provided', () => {
+    const { speechSynthesis, audios, win } = fakeWindow(MAC_VOICES);
+    createSpeechPort(win as never).speak('hard', 'us', US_MP3);
+    expect(audios).toHaveLength(1);
+    expect(audios[0]!.src).toBe(US_MP3);
+    expect(audios[0]!.play).toHaveBeenCalledTimes(1);
+    expect(speechSynthesis.cancel).toHaveBeenCalledTimes(1);
+    expect(speechSynthesis.speak).not.toHaveBeenCalled();
+  });
+
+  it('falls back to speechSynthesis when audio.play() rejects on an active audio', async () => {
+    const { speechSynthesis, audios, win } = fakeWindow(MAC_VOICES);
+    const port = createSpeechPort(win as never);
+    let rejectPlay!: (err: Error) => void;
+    const CustomAudio = vi.fn(function (src?: string) {
+      const a = new FakeAudio(src);
+      a.playImpl = () =>
+        new Promise<void>((_, rej) => {
+          rejectPlay = rej;
+        });
+      audios.push(a);
+      return a;
+    }) as unknown as new (src?: string) => AudioLike;
+    const p2 = createSpeechPort({ ...win, Audio: CustomAudio } as never);
+    void port;
+
+    p2.speak('hard', 'uk', UK_MP3);
+    expect(speechSynthesis.speak).not.toHaveBeenCalled();
+    rejectPlay(new Error('network error'));
+    await Promise.resolve();
+    expect(speechSynthesis.speak).toHaveBeenCalledTimes(1);
+    expect((speechSynthesis.speak.mock.calls[0]![0] as unknown as FakeUtterance).lang).toBe('en-GB');
+  });
+
+  it('falls back to speechSynthesis when the active <audio> emits an error event', () => {
+    const { speechSynthesis, audios, win } = fakeWindow(MAC_VOICES);
+    const port = createSpeechPort(win as never);
+    port.speak('hard', 'uk', UK_MP3);
+    audios[0]!.emitError();
+    expect(speechSynthesis.speak).toHaveBeenCalledTimes(1);
+  });
+
+  it('pauses active audio and resets currentTime on stop(), and does not fall back to TTS when a cancelled audio play() rejects (Review Focus #1)', async () => {
+    const { speechSynthesis, audios, win } = fakeWindow(MAC_VOICES);
+    let rejectFirst!: (err: Error) => void;
+    let firstCreated = false;
+    const CustomAudio = vi.fn(function (src?: string) {
+      const a = new FakeAudio(src);
+      if (!firstCreated) {
+        firstCreated = true;
+        a.playImpl = () =>
+          new Promise<void>((_, rej) => {
+            rejectFirst = rej;
+          });
+      }
+      audios.push(a);
+      return a;
+    }) as unknown as new (src?: string) => AudioLike;
+
+    const port = createSpeechPort({ ...win, Audio: CustomAudio } as never);
+    port.speak('hard', 'uk', UK_MP3);
+    // User immediately clicks US before UK's play() settles
+    port.speak('hard', 'us', US_MP3);
+    expect(audios[0]!.pause).toHaveBeenCalledTimes(1);
+    expect(audios[0]!.currentTime).toBe(0);
+
+    // Cancelled UK audio rejects with AbortError and emits error — must NOT trigger TTS!
+    rejectFirst(new DOMException('Interrupted by pause', 'AbortError'));
+    audios[0]!.emitError();
+    await Promise.resolve();
+    expect(speechSynthesis.speak).not.toHaveBeenCalled();
+
+    port.stop();
+    expect(audios[1]!.pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores non-Wikimedia audio URLs and falls straight back to speechSynthesis', () => {
+    const { speechSynthesis, audios, win } = fakeWindow(MAC_VOICES);
+    createSpeechPort(win as never).speak('hard', 'uk', 'https://evil.example/hard.mp3');
+    expect(audios).toHaveLength(0);
+    expect(speechSynthesis.speak).toHaveBeenCalledTimes(1);
+  });
+
   it('can speak an accent only when it has a voice for it', () => {
     const { speechSynthesis, win } = fakeWindow([v('Daniel', 'en-GB')]);
-    const port = createSpeechPort(win);
+    const port = createSpeechPort(win as never);
     expect(port.canSpeak('uk')).toBe(true);
     expect(port.canSpeak('us')).toBe(false);
     port.speak('hard', 'us');
@@ -91,11 +204,11 @@ describe('createSpeechPort', () => {
 
   it('stops by cancelling', () => {
     const { speechSynthesis, win } = fakeWindow(MAC_VOICES);
-    createSpeechPort(win).stop();
+    createSpeechPort(win as never).stop();
     expect(speechSynthesis.cancel).toHaveBeenCalledTimes(1);
   });
 
-  it('does nothing without speechSynthesis', () => {
+  it('does nothing without speechSynthesis or Audio', () => {
     const port = createSpeechPort({});
     expect(port.canSpeak('uk')).toBe(false);
     expect(() => {
