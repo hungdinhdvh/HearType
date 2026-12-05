@@ -2,7 +2,7 @@
 
 Extension Chrome giúp luyện nghe chép chính tả (dictation) tiếng Anh ngay trên YouTube. Bấm **"Luyện chép"** dưới một video có phụ đề tiếng Anh: extension chia lời thoại thành từng câu, phát từng câu, chấm từng từ bạn gõ và lưu tiến độ theo từng video. Mọi dữ liệu chỉ nằm trên máy bạn.
 
-Thiết kế: [docs/superpowers/specs/2026-12-05-youtube-dictation-extension-design.md](docs/superpowers/specs/2026-12-05-youtube-dictation-extension-design.md) và [docs/superpowers/specs/2026-12-05-panel-tabs-design.md](docs/superpowers/specs/2026-12-05-panel-tabs-design.md).
+Thiết kế: [docs/superpowers/specs/2026-12-05-youtube-dictation-extension-design.md](docs/superpowers/specs/2026-12-05-youtube-dictation-extension-design.md), [docs/superpowers/specs/2026-12-05-panel-tabs-design.md](docs/superpowers/specs/2026-12-05-panel-tabs-design.md) và [docs/superpowers/specs/2026-12-05-wiktionary-source-design.md](docs/superpowers/specs/2026-12-05-wiktionary-source-design.md).
 
 ## Phím tắt khi đang luyện
 
@@ -83,17 +83,17 @@ Khi YouTube đổi định dạng và cần lấy lại fixture:
 
 - [ ] Trước khi xong câu (chưa đúng hết, chưa xem đáp án): không từ nào bấm được, không có dòng dịch.
 - [ ] Đúng hết hoặc xem đáp án: mọi từ có chữ cái có gạch chân chấm và bấm được; số và dấu gạch (`42`, `—`) thì không. Đang ở chế độ "Tách câu", bấm khoảng giữa hai từ vẫn tách câu.
-- [ ] Bấm "hard": popup ngay dưới từ, không tràn ra ngoài khung, gồm tiêu đề "hard", "danh từ, tính từ, trạng từ", nút 🔊 UK / 🔊 US, dòng IPA (ví dụ `/hɑːd/ · US /hɑɹd/`) và "Nghĩa: …". Bấm "London," thì tiêu đề là "London" (viết hoa, không dấu phẩy).
-- [ ] 🔊 UK đọc bằng giọng Anh-Anh tự nhiên (trên Mac là Daniel), 🔊 US bằng giọng Anh-Mỹ; không bao giờ là giọng "vui" (Bubbles, Bells, Zarvox…). Bấm lại thì đọc lại từ đầu. Máy không có giọng của vùng nào thì nút đó mờ.
-- [ ] Popup đóng khi bấm Esc, bấm ra ngoài, bấm ✕, hoặc chuyển câu; bấm từ khác thì popup chuyển sang từ đó.
+- [ ] Bấm "hard": popup ngay dưới từ, không tràn ra ngoài khung, đầu popup cố định gồm tiêu đề "hard", nút 🔊 UK / 🔊 US, nút ✕ và dòng IPA (`UK /hɑːd/ · US /hɑɹd/`); thân popup có thanh cuộn dọc hiện đầy đủ các loại từ tiếng Việt (*Tính từ, Phó từ, Danh từ*), ghi chú so sánh, các nghĩa đánh số, câu ví dụ kèm dịch (*hard as steel — rắn như thép*) và mục `Thành ngữ (N)` thu gọn sẵn (bấm vào mới mở ra). Bấm "London," thì tiêu đề là "London" và tra được danh từ riêng.
+- [ ] 🔊 UK và 🔊 US ưu tiên phát file âm thanh người đọc thật trên Wikimedia Commons; vùng nào chưa có file âm thanh thật hoặc tải lỗi thì tự động rơi về đọc bằng giọng tự nhiên trên máy (trên Mac như Daniel/Samantha, không bao giờ chọn giọng "vui" Bubbles, Bells, Zarvox…). Bấm lại thì phát lại từ đầu. Vùng nào không có cả file thật lẫn giọng máy thì nút đó mờ.
+- [ ] Popup đóng khi bấm Esc, bấm ra ngoài, bấm ✕, hoặc chuyển câu (đồng thời dừng ngay tiếng đang phát); bấm từ khác thì popup chuyển sang từ đó.
 - [ ] Lần đầu (gói tiếng Việt chưa có): dưới câu có nút "Dịch câu"; bấm thì hiện "Đang tải gói tiếng Việt…" rồi bản dịch, kèm "Dịch bằng Chrome (trên máy)". Câu sau tự dịch, không cần bấm. Quay lại câu cũ thì bản dịch hiện ngay.
-- [ ] Từ không có trong từ điển (ví dụ "your"): popup ghi "Không có trong từ điển", vẫn có nút nghe và nghĩa.
-- [ ] Bấm "does": không hiện IPA `/dəʊz/` (của "doe"), loại từ chỉ là "động từ". Bấm một dạng chia mà từ điển chỉ có dạng gốc: cạnh tiêu đề có "→ <dạng gốc>".
-- [ ] Cuối popup có "Nguồn: Wiktionary · CC BY-SA 3.0"; bấm "Wiktionary" mở trang của từ đó trên Wiktionary ở tab mới, bấm "CC BY-SA 3.0" mở trang giấy phép. Từ không có trong từ điển thì không có dòng này.
-- [ ] Tắt mạng, bấm 🔊 UK / 🔊 US: vẫn đọc được (giọng có sẵn trên máy được ưu tiên hơn giọng Google trực tuyến).
+- [ ] Bấm từ phổ biến như "your": có đầy đủ mục từ trên `vi.wiktionary.org`. Bấm từ mới chưa có trên bản Việt (ví dụ "podcast"): tự động lấy định nghĩa + IPA/audio từ `en.wiktionary.org` kèm dòng "Nghĩa: …" do Chrome Translator dịch trên đầu. Từ hoàn toàn không có trên cả hai Wiktionary: hiện "Không có trong từ điển", vẫn có nút nghe và nghĩa dịch nhanh.
+- [ ] Bấm một dạng chia (ví dụ "walked", "answered", "tasks"): dưới nghĩa dạng chia có khối `→ <từ gốc>` hiển thị đầy đủ IPA và các nghĩa của từ gốc, nhưng bấm 🔊 vẫn đọc đúng từ đang bấm ("walked", không đọc nhầm thành "walk").
+- [ ] Cuối popup có "Nguồn: Wiktionary · CC BY-SA 3.0"; bấm "Wiktionary" mở đúng trang `vi.wiktionary.org` hoặc `en.wiktionary.org` đã lấy nghĩa ở tab mới, bấm "CC BY-SA 3.0" mở trang giấy phép. Từ không có trong từ điển thì không có dòng này.
+- [ ] Tắt mạng, bấm 🔊 UK / 🔊 US: khi không tải được file âm thanh Wikimedia, tự rơi về giọng có sẵn trên máy nên vẫn nghe được.
 - [ ] Tắt mạng rồi bấm một từ chưa tra bao giờ: "Không tra được, kiểm tra kết nối mạng"; nút nghe vẫn dùng được. Bật mạng, bấm lại: tra được. Từ đã tra trước đó vẫn hiện khi mất mạng.
-- [ ] Đổi ngôn ngữ giao diện sang English: popup hiện định nghĩa tiếng Anh theo từng loại từ (`adjective — …`), không có dòng dịch câu, không có nút "Dịch câu".
-- [ ] Tab Network: chỉ có request tới `api.dictionaryapi.dev/api/v2/entries/en/<từ>` khi bấm từ; không có request nào chứa cả câu hay bản dịch.
+- [ ] Đổi ngôn ngữ giao diện sang English: popup lấy mục từ từ `en.wiktionary.org` (`noun`, `adjective`, `Idioms (N)`…), không gọi Chrome Translator, không có dòng dịch câu hay nút "Dịch câu".
+- [ ] Tab Network: chỉ có request tới `vi.wiktionary.org` / `en.wiktionary.org` khi bấm từ (và `upload.wikimedia.org` khi bấm 🔊); không có request nào chứa cả câu phụ đề hay bản dịch câu.
 
 ### Trang YouTube
 
