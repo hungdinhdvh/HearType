@@ -196,6 +196,18 @@ describe('DictationApp', () => {
     expect(document.documentElement.hasAttribute('data-dp-active')).toBe(false);
   });
 
+  it('puts CC back as soon as the captions are loaded, not only on exit (anti-goal: CC left on)', async () => {
+    const { bridge } = await startApp();
+    expect(bridge.restoreCaptions).toHaveBeenCalledTimes(1);
+    expect(panelText()).toContain('Sentence 1 / 3');
+  });
+
+  it('puts CC back when loading the captions failed', async () => {
+    const { bridge } = await startApp(fakeBridge(INFO, []));
+    await waitFor(() => expect(panelText()).toContain("Couldn't load captions"));
+    expect(bridge.restoreCaptions).toHaveBeenCalledTimes(1);
+  });
+
   it('restores the page and captions on stop', async () => {
     const { bridge } = await startApp();
     await app.stop();

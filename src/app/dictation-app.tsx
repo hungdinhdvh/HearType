@@ -177,7 +177,11 @@ export class DictationApp {
           waitForAdEnd: (sig) => waitWhileAd(this.deps.port, sig),
         },
         signal,
-      );
+      ).finally(() => {
+        // The captions are in hand (or not coming): CC goes back now, so a tab closed mid-practice
+        // does not leave YouTube remembering "on" (anti-goal). On abort, stop() restores it.
+        if (!signal.aborted) void this.deps.bridge.restoreCaptions().catch(() => {});
+      });
       if (!alive()) return;
       const base = segment(parseJson3(json3));
       if (!base.length) return this.fail(p, 'noSentences');
