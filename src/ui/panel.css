@@ -4,6 +4,17 @@
   all: initial;
 }
 
+/*
+ * The panel's word popup and menus overflow onto YouTube's page. Without a stacking context of its own the host
+ * lets their z-index compete with the page's: ytd-channel-name (a flex item with z-index 300) painted over the
+ * popup. 1000 is above the page's content and below its masthead, guide and miniplayer (2018 and up).
+ * !important outranks WXT's `:host{all:initial !important}` reset.
+ */
+:host(dictation-practice-panel) {
+  position: relative !important;
+  z-index: 1000 !important;
+}
+
 .dp-panel,
 .dp-start {
   --dp-bg: #ffffff;

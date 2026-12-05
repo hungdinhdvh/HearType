@@ -63,6 +63,15 @@ describe('DictationPanel', () => {
     expect(new Set(sizes)).toEqual(new Set(['14px', '16px']));
   });
 
+  it("stacks its popups above YouTube's channel name (z-index 300) and below the masthead (2018+)", () => {
+    // Without its own stacking context the host lets the word popup's z-index 30 compete with ytd-channel-name's 300.
+    const host = /:host\(dictation-practice-panel\)\s*\{([^}]*)\}/.exec(panelCss)?.[1] ?? '';
+    expect(host).toMatch(/position:\s*relative\s*!important/);
+    const z = Number(/z-index:\s*(\d+)\s*!important/.exec(host)?.[1]);
+    expect(z).toBeGreaterThan(300);
+    expect(z).toBeLessThan(2018);
+  });
+
   it('jumps to a specific sentence when typing a number and pressing Enter, and refocuses the answer box', () => {
     const { props } = renderPanel({ state: sessionOf(manySentences(104), { type: 'goto', index: 1 }) });
     const jump = screen.getByLabelText(t('jumpToSentence')) as HTMLInputElement;
