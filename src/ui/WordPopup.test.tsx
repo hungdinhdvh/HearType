@@ -102,12 +102,13 @@ describe('WordPopup', () => {
     await waitFor(() => expect(text(popup())).toContain('Không tra được, kiểm tra kết nối mạng'));
   });
 
-  it('has no meaning row when Chrome cannot translate', async () => {
+  it('falls back to the English definitions when Chrome cannot translate (review)', async () => {
     const service = fakeService({ availability: 'unavailable' });
     render(<WordPopup token="hard" t={vi_} service={service} onClose={vi.fn()} />);
-    await waitFor(() => expect(screen.getByTestId('popup-ipa')).toBeTruthy());
-    await Promise.resolve();
-    expect(screen.queryByTestId('popup-meaning')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('popup-meaning').querySelectorAll('li')).toHaveLength(3));
+    const items = [...screen.getByTestId('popup-meaning').querySelectorAll('li')].map(text);
+    expect(items[1]).toBe('tính từ — (of material or fluid) Having a severe property; presenting difficulty.');
+    expect(text(screen.getByTestId('popup-meaning'))).not.toContain('Không dịch được');
     expect(service.translator.translate).not.toHaveBeenCalled();
   });
 

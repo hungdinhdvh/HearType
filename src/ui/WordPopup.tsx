@@ -34,7 +34,12 @@ const ACCENTS: { accent: Accent; label: MessageKey; text: string }[] = [
 ];
 
 type Entry = { kind: 'loading' } | { kind: 'found'; info: WordInfo } | { kind: 'not-found' } | { kind: 'failed' };
-type Meaning = { kind: 'none' } | { kind: 'downloading' } | { kind: 'text'; text: string } | { kind: 'failed' };
+type Meaning =
+  | { kind: 'none' }
+  | { kind: 'unavailable' }
+  | { kind: 'downloading' }
+  | { kind: 'text'; text: string }
+  | { kind: 'failed' };
 
 /** A result tagged with the token it belongs to, so a late answer for a word no longer open is never shown. */
 interface Tagged<V> {
@@ -66,7 +71,9 @@ export function WordPopup(p: WordPopupProps): JSX.Element {
     let live = true;
     const { translator } = service;
     void translator.availability().then((state) => {
-      if (!live || state === 'unavailable') return;
+      if (!live) return;
+      // No Translator here (older Chrome, or none in this world): the English definitions stand in.
+      if (state === 'unavailable') return setMeaning({ token, value: { kind: 'unavailable' } });
       // The click that opened the popup lets Chrome fetch the language pack the first time.
       if (state !== 'available') setMeaning({ token, value: { kind: 'downloading' } });
       translator.translate(word).then(
@@ -126,13 +133,13 @@ export function WordPopup(p: WordPopupProps): JSX.Element {
           {info.ipa.map((i) => (i.label ? `${i.label.toUpperCase()} ${i.text}` : i.text)).join(' · ')}
         </div>
       )}
-      {service.lang === 'vi' && m.kind !== 'none' && (
+      {service.lang === 'vi' && m.kind !== 'none' && m.kind !== 'unavailable' && (
         <div class="dp-popup-row" data-testid="popup-meaning">
           <span class="dp-popup-label">{t('meaning')}:</span>{' '}
           {m.kind === 'text' ? m.text : t(m.kind === 'downloading' ? 'translationDownloading' : 'translationFailed')}
         </div>
       )}
-      {service.lang === 'en' && info && info.definitions.length > 0 && (
+      {(service.lang === 'en' || m.kind === 'unavailable') && info && info.definitions.length > 0 && (
         <div class="dp-popup-row" data-testid="popup-meaning">
           <span class="dp-popup-label">{t('meaning')}</span>
           <ul class="dp-popup-defs">
