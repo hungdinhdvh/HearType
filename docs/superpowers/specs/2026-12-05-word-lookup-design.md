@@ -46,14 +46,14 @@ Chỉ khi câu đang luyện **đã xong hoặc đã xem đáp án**, tức là 
 
 ```text
 ┌──────────────────────────────┐
-│ hard                tính từ  │
+│ hard  danh từ, tính từ, trạng từ │
 │ [🔊 UK]  [🔊 US]             │
 │ IPA  /hɑːd/ · US /hɑɹd/      │
 │ Nghĩa: cứng                  │
 └──────────────────────────────┘
 ```
 
-- **Tiêu đề:** từ đã bỏ dấu câu, viết thường (trừ "I" và tên riêng viết hoa giữa câu thì giữ nguyên). Bên cạnh là loại từ của nghĩa đầu tiên, dịch theo ngôn ngữ giao diện.
+- **Tiêu đề:** từ đã bỏ dấu câu, viết thường (trừ "I" và tên riêng viết hoa giữa câu thì giữ nguyên). Bên cạnh là các loại từ theo thứ tự trong từ điển (tối đa 3), dịch theo ngôn ngữ giao diện. Không chỉ lấy loại từ đầu tiên: với "hard", nghĩa đầu tiên trong từ điển là danh từ ("bãi để kéo thuyền lên"), dễ gây hiểu lầm.
 - **🔊 UK / 🔊 US:**
   - Đọc từ bằng `speechSynthesis`, giọng en-GB hoặc en-US.
   - Chọn giọng theo thứ tự: giọng Google, rồi các giọng tự nhiên đã biết (Daniel, Samantha, Alex, Microsoft …), rồi giọng bất kỳ của vùng đó không nằm trong danh sách giọng "vui".
@@ -65,7 +65,7 @@ Chỉ khi câu đang luyện **đã xong hoặc đã xem đáp án**, tức là 
   - Không có phiên âm thì không hiện dòng này.
 - **Nghĩa:**
   - Giao diện tiếng Việt: nghĩa tiếng Việt của từ, do Translator dịch riêng từ đó.
-  - Giao diện tiếng Anh: định nghĩa tiếng Anh đầu tiên từ dictionaryapi.dev, không dịch.
+  - Giao diện tiếng Anh: định nghĩa tiếng Anh đầu tiên của mỗi loại từ (tối đa 3) từ dictionaryapi.dev, không dịch.
 - **Tra dạng gốc:** từ không có trong từ điển thì lần lượt thử dạng gốc: bỏ `'s`; `-ies`→`-y`; `-es`; `-s`; `-ied`→`-y`; `-ed` và `-d`; `-ing` và `-ing`→`-e`. Tối đa 3 lần gọi cho một từ. Không tìm được thì vẫn hiện nút nghe và nghĩa, kèm dòng "Không có trong từ điển".
 - **Trạng thái:**
   - Đang tra thì hiện "Đang tra…".
@@ -82,7 +82,7 @@ Chỉ khi câu đang luyện **đã xong hoặc đã xem đáp án**, tức là 
 
 ### Bộ nhớ đệm
 
-- Kết quả tra từ (đã rút gọn: loại từ, IPA, định nghĩa đầu tiên) lưu trong `storage.local` dưới một khoá `dictionary:v1`, tối đa 500 từ, bỏ từ dùng lâu nhất trước. Ước tính dưới 150 KB.
+- Kết quả tra từ (đã rút gọn: loại từ, IPA, định nghĩa đầu tiên của mỗi loại từ) lưu trong `storage.local` dưới một khoá `dictionary:v1`, tối đa 500 từ, bỏ từ dùng lâu nhất trước. Ước tính dưới 150 KB.
 - Từ không tìm thấy cũng được lưu (đánh dấu "không có"), để không hỏi lại.
 - Lỗi mạng thì không lưu.
 - Nghĩa tiếng Việt của từ không lưu, vì dịch trên máy đủ nhanh.
