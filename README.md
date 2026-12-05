@@ -55,6 +55,7 @@ Khi YouTube đổi định dạng và cần lấy lại fixture:
 
 - [ ] Video có phụ đề do người làm (ví dụ một bài TED): chia câu đúng ở dấu chấm, có nhãn "Phụ đề do người làm".
 - [ ] Video chỉ có phụ đề tự động: có nhãn "Phụ đề tự động ⓘ", rê chuột vào thấy "đáp án có thể sai vài từ"; câu có độ dài hợp lý, chữ đầu câu viết hoa.
+- [ ] Video hội thoại hai người, cả phụ đề tự động (ví dụ `wqoTe3CLV_0`) lẫn phụ đề người làm không có dấu hiệu người nói (ví dụ BBC `f2FlKi3GNvQ`): không câu nào chứa lời của hai người. Câu đáp ngắn như "Great.", "Went." hay "Hi Becca." đứng riêng thành một câu, không dính vào câu của người kia.
 - [ ] Câu dài có dấu phẩy (hơn 12 từ hoặc 6 giây) được chia thành đoạn ngắn ở dấu phẩy, mỗi đoạn ít nhất 3 từ; câu dài không có dấu phẩy giữ nguyên.
 - [ ] Video không có phụ đề tiếng Anh: khung hiện "Video này không có phụ đề tiếng Anh", không có ô gõ.
 - [ ] Video có quảng cáo: bấm "Luyện chép" khi quảng cáo đang chạy. Quảng cáo không bị tua hay dừng; hết quảng cáo thì phụ đề tải xong và video dừng ở đầu câu 1. Phát câu: câu dừng đúng cuối câu.

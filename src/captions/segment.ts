@@ -39,13 +39,16 @@ export function isSentenceEnd(token: string): boolean {
   return !ABBREVIATIONS.has(body.slice(0, -1).toLowerCase());
 }
 
+/** Word-level (auto) captions: most words have a real start time. Their one-word events have none (no `tOffsetMs`). */
+function isWordLevel(words: TimedWord[]): boolean {
+  return words.length > 0 && words.filter((w) => w.precise).length >= 0.8 * words.length;
+}
+
 export function chooseStrategy(words: TimedWord[], opts: Partial<SegmentOptions> = {}): SegmentStrategy {
   const o = { ...DEFAULT_SEGMENT_OPTIONS, ...opts };
   const ends = words.filter((w) => isSentenceEnd(w.text)).length;
   if (ends > 0 && ends * o.punctuatedEveryWords >= words.length) return 'punctuation';
-  const precise = words.filter((w) => w.precise).length;
-  if (words.length > 0 && precise >= 0.8 * words.length) return 'pause';
-  return 'cue';
+  return isWordLevel(words) ? 'pause' : 'cue';
 }
 
 export function buildSentence(words: TimedWord[]): Sentence {
@@ -68,7 +71,9 @@ function primarySplit(words: TimedWord[], strategy: SegmentStrategy, o: SegmentO
   words.forEach((w, i) => {
     const cutBefore =
       cur.length > 0 &&
-      ((strategy === 'pause' && gapBefore(words, i) > o.pauseMs) || (strategy === 'cue' && w.cueStart));
+      (w.turnStart ||
+        (strategy === 'pause' && gapBefore(words, i) > o.pauseMs) ||
+        (strategy === 'cue' && w.cueStart));
     if (cutBefore) {
       groups.push(cur);
       cur = [];
@@ -148,7 +153,19 @@ function fits(ws: TimedWord[], o: SegmentOptions): boolean {
   return ws.length <= o.maxWords && duration(ws) <= o.maxDurationMs;
 }
 
-function mergeShort(groups: TimedWord[][], o: SegmentOptions): TimedWord[][] {
+/**
+ * The speaker may change between two neighbouring groups: a marked turn (`>>`, `- `, `NAME:`), or, in line-level
+ * captions, a caption that ends a sentence followed by a new caption. Human captions often carry no speaker marks,
+ * but captioners start a new caption for each new speaker. Word-level (auto) captions start new lines anywhere and
+ * mark speakers with `>>`, so their line starts do not count.
+ */
+function mayChangeSpeaker(left: TimedWord[], right: TimedWord[], wordLevel: boolean): boolean {
+  const first = right[0]!;
+  if (first.turnStart) return true;
+  return !wordLevel && first.cueStart && isSentenceEnd(left[left.length - 1]!.text);
+}
+
+function mergeShort(groups: TimedWord[][], o: SegmentOptions, wordLevel: boolean): TimedWord[][] {
   const gs = groups.slice();
   let i = 0;
   while (i < gs.length) {
@@ -167,6 +184,8 @@ function mergeShort(groups: TimedWord[][], o: SegmentOptions): TimedWord[][] {
       const gap = side === 'prev' ? prevGap : nextGap;
       const other = side === 'prev' ? prev : next;
       if (!other || gap > o.longPauseMs) continue;
+      // Never join two speakers: a short reply stays on its own.
+      if (side === 'prev' ? mayChangeSpeaker(other, g, wordLevel) : mayChangeSpeaker(g, other, wordLevel)) continue;
       const joined = side === 'prev' ? [...other, ...g] : [...g, ...other];
       if (!fits(joined, o)) continue;
       if (side === 'prev') {
@@ -201,7 +220,7 @@ export function segment(words: TimedWord[], opts: Partial<SegmentOptions> = {}):
   const chunks: TimedWord[][] = [];
   for (const g of bounded) softSplit(g, o, chunks);
 
-  const sentences = mergeShort(chunks, o).map((g) =>
+  const sentences = mergeShort(chunks, o, isWordLevel(words)).map((g) =>
     buildSentence(strategy === 'punctuation' ? g : capitalizeFirst(g)),
   );
   return ensureIncreasingIds(sentences);

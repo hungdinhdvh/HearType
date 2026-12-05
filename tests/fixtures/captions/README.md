@@ -11,6 +11,8 @@ and `segs[].{utf8,tOffsetMs}` are kept, and each file covers only the start of t
 | `iG9CE55wbtY.asr.json` | TED, Ken Robinson | auto captions | 60 s | **word-level** (`tOffsetMs`), **unpunctuated**, lowercase |
 | `68w4SCbKwLo.asr.json` | English podcast (2026) | auto captions | 60 s | **word-level**, **punctuated**, `>>` speaker change |
 | `M_RcV4WSc3k.asr.json` | vlog (2025) | auto captions | 120 s | **line-level** (no `tOffsetMs`), **punctuated**, `[music]` |
+| `wqoTe3CLV_0.asr.json` | two-host English podcast (2026), captured 2026-12-05 | auto captions | 120 s | **word-level**, **punctuated**, `>>` at most speaker changes, many 1–2 word replies |
+| `f2FlKi3GNvQ.manual.json` | BBC 6 Minute English, two presenters (2026), captured 2026-12-05 | human captions (`en-GB`) | 120 s | one caption per event, punctuated, **no speaker marks** (no `>>`, labels or colours): a new speaker only starts a new caption |
 
 The capture script `scripts/capture-captions.mjs` runs Playwright, but YouTube returns empty responses to an
 automated browser (see below). To capture again, use a normal Chrome: hook `XMLHttpRequest` in the page

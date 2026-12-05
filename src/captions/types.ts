@@ -21,6 +21,8 @@ export interface TimedWord {
   precise: boolean;
   /** First letter was upper-cased by segmentation (unpunctuated captions); edits keep this consistent. */
   autoCap?: boolean;
+  /** First word after a speaker change (`>>`, a dialogue dash or a `NAME:` label). Segmentation never joins across it. */
+  turnStart?: true;
 }
 
 export interface Sentence {

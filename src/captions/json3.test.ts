@@ -108,6 +108,39 @@ describe('parseJson3 — word-level events', () => {
   });
 });
 
+describe('parseJson3 — speaker changes', () => {
+  const turns = (ws: TimedWord[]) => ws.filter((w) => w.turnStart).map((w) => w.text);
+
+  it('marks the first word after >> in word-level events, also when >> is a seg of its own', () => {
+    const ws = parseJson3({
+      events: [
+        { tStartMs: 0, dDurationMs: 2000, segs: [{ utf8: "I'm" }, { utf8: ' Judy.', tOffsetMs: 300 }, { utf8: ' >> Hello', tOffsetMs: 900 }] },
+        { tStartMs: 2000, dDurationMs: 2000, segs: [{ utf8: 'Judy.' }, { utf8: ' >>', tOffsetMs: 600 }, { utf8: ' Hi.', tOffsetMs: 700 }] },
+      ],
+    });
+    expect(texts(ws)).toEqual(["I'm", 'Judy.', 'Hello', 'Judy.', 'Hi.']);
+    expect(turns(ws)).toEqual(['Hello', 'Hi.']);
+    expect(ws[0]).not.toHaveProperty('turnStart');
+  });
+
+  it('marks the first word after >>, a dialogue dash or a NAME: label in line-level events', () => {
+    const ws = parseJson3({
+      events: [
+        { tStartMs: 0, dDurationMs: 2000, segs: [{ utf8: 'so we went home >> really?' }] },
+        { tStartMs: 2000, dDurationMs: 2000, segs: [{ utf8: '- Are you sure?\n- Yes.' }] },
+        { tStartMs: 4000, dDurationMs: 2000, segs: [{ utf8: 'JOHN: [laughs] Fine.' }] },
+      ],
+    });
+    expect(turns(ws)).toEqual(['really?', 'Are', 'Yes.', 'Fine.']);
+  });
+
+  it('finds the speaker changes of a two-host podcast', () => {
+    const ws = parseJson3(loadCaptionFixture('wqoTe3CLV_0.asr.json'));
+    expect(turns(ws).length).toBeGreaterThanOrEqual(20);
+    expect(ws.some((w) => w.text.includes('>'))).toBe(false);
+  });
+});
+
 describe('parseJson3 — malformed input (Review Focus #2)', () => {
   it('survives missing fields, empty text and unordered events', () => {
     const data: Json3 = {

@@ -213,7 +213,9 @@ Kết quả là danh sách câu. Mỗi câu gồm:
 **Áp dụng cho mọi trường hợp:**
 
 - Câu quá dài (khoảng > 25 từ hoặc > 12 giây) thì cắt tiếp. Ưu tiên tại dấu phẩy, rồi khoảng ngừng lớn nhất (nếu có mốc từng từ), rồi ranh giới event.
-- Câu quá ngắn (< 3 từ) thì ghép vào câu kế bên, trừ khi cách nhau một khoảng ngừng dài.
+- Câu quá ngắn (< 3 từ) thì ghép vào câu kế bên, trừ khi cách nhau một khoảng ngừng dài hoặc câu kế bên là của người nói khác.
+- **Đổi người nói luôn là ranh giới câu** (bổ sung 2026-12-05): một câu không bao giờ chứa lời của hai người. Dấu hiệu đổi người nói là `>>`, dòng bắt đầu bằng gạch thoại `- ` hoặc nhãn `JOHN:`. Câu đáp ngắn như "Great." đứng riêng thành một câu, không ghép vào câu của người kia. Lý do: phụ đề tự động của video hội thoại có `>>` ở hầu hết chỗ đổi người. Trước khi sửa, video `wqoTe3CLV_0` có 61/366 câu (17%) chứa lời của hai người.
+- **Phụ đề theo dòng (thường là phụ đề người làm): không ghép câu ngắn qua ranh giới caption** (bổ sung 2026-12-05). Khi một câu kết thúc ở cuối caption và caption sau mở đầu câu mới, coi như có thể đã đổi người nói. Lý do: phụ đề người làm thường không có dấu hiệu người nói nào (ví dụ BBC `f2FlKi3GNvQ`: không có `>>`, nhãn hay màu chữ), nhưng người làm phụ đề luôn mở caption mới cho người nói mới. Trước khi sửa, cả 7 chỗ ghép như vậy trong video BBC đều là hai người ("Hi Phil. Hi Becca."). Bù lại, một câu ngắn của cùng người nói có thể đứng riêng (ví dụ "Don't you?" ở TED). Phụ đề tự động theo từng từ không áp dụng luật này, vì chúng xuống dòng ở bất kỳ đâu và đã đánh dấu người nói bằng `>>`.
 - Phụ đề không có dấu câu: viết hoa chữ đầu câu khi hiển thị.
 - Các ngưỡng là giá trị khởi điểm, người xây dựng tinh chỉnh dựa trên dữ liệu mẫu.
 
@@ -222,7 +224,7 @@ Kết quả là danh sách câu. Mỗi câu gồm:
 **Lọc chung:**
 
 - Bỏ các ký hiệu không phải lời nói như `[Music]`, `[Applause]`, `[Laughter]`, `♪`. Câu chỉ toàn ký hiệu loại này thì bỏ hẳn.
-- Bỏ nhãn người nói như `>>` hoặc `JOHN:` ở đầu dòng.
+- Bỏ nhãn người nói như `>>` hoặc `JOHN:` ở đầu dòng khỏi chữ, nhưng giữ lại vị trí đổi người nói để tách câu (xem trên).
 
 **Ghép/tách câu do người học chỉnh [Đã duyệt]:** có cho cả hai loại phụ đề, nhưng chủ yếu dành cho phụ đề tự động.
 

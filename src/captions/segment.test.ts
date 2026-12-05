@@ -45,6 +45,90 @@ describe('chooseStrategy', () => {
   });
 });
 
+/** Marks the words at `idx` as the first word after a speaker change. */
+function turnsAt(ws: TimedWord[], ...idx: number[]): TimedWord[] {
+  return ws.map((w, i) => (idx.includes(i) ? { ...w, turnStart: true } : w));
+}
+
+describe('segment — speaker changes', () => {
+  it('keeps a short sentence apart from the other speaker, and still joins short sentences of one speaker', () => {
+    // Judy: "I'm Judy." Jake: "Hello Judy. Hello everyone. I'm Jake."
+    const ws = turnsAt(words("I'm Judy. Hello Judy. Hello everyone. I'm Jake."), 2);
+    expect(segment(ws).map((s) => s.text)).toEqual(["I'm Judy.", "Hello Judy. Hello everyone. I'm Jake."]);
+  });
+
+  it('cuts at a speaker change that has no punctuation before it', () => {
+    const ws = turnsAt(words('Every day I go to work, but yesterday Mhm, go goad? Good guess, but no.'), 8, 11);
+    expect(segment(ws).map((s) => s.text)).toEqual([
+      'Every day I go to work, but yesterday',
+      'Mhm, go goad?',
+      'Good guess, but no.',
+    ]);
+  });
+
+  it('cuts at a speaker change in unpunctuated word-level captions, even without a pause', () => {
+    const ws = turnsAt(words('so what did you do yesterday i went to the park', { precise: true, cue: false }), 6);
+    expect(segment(ws).map((s) => s.text)).toEqual(['So what did you do yesterday', 'I went to the park']);
+  });
+
+  it('leaves a one-word reply on its own rather than joining it to another speaker', () => {
+    const ws = turnsAt(words('The verb is go. Went. Correct. Number two.'), 4, 5);
+    expect(segment(ws).map((s) => s.text)).toEqual(['The verb is go.', 'Went.', 'Correct. Number two.']);
+  });
+
+  it('keeps short captions apart in line-level captions, where only a new caption can mark a new speaker', () => {
+    // Becca: "Hi Phil." Phil: "Hi Becca." Becca: "Phil, I have a question for you."
+    const ws = [
+      ...words('Hi Phil.', { startMs: 0 }),
+      ...words('Hi Becca.', { startMs: 840 }),
+      ...words('Phil, I have a question for you.', { startMs: 1640 }),
+    ];
+    expect(segment(ws).map((s) => s.text)).toEqual(['Hi Phil.', 'Hi Becca.', 'Phil, I have a question for you.']);
+  });
+
+  it('still joins a short sentence to the rest of its own caption', () => {
+    const ws = [
+      ...words('Have you ever ignored someone’s message?', { startMs: 0 }),
+      ...words('OK. Accidentally, probably loads of times.', { startMs: 3000 }),
+    ];
+    expect(segment(ws).map((s) => s.text)).toEqual([
+      'Have you ever ignored someone’s message?',
+      'OK. Accidentally, probably loads of times.',
+    ]);
+  });
+
+  it('does not take a new line of word-level captions for a new speaker (those mark speakers with >>)', () => {
+    const ws = [
+      ...words('I made coffee yesterday.', { startMs: 0, precise: true }),
+      ...words('Good. Now take the bus.', { startMs: 1200, precise: true }),
+    ];
+    expect(segment(ws).map((s) => s.text)).toEqual(['I made coffee yesterday. Good.', 'Now take the bus.']);
+  });
+
+  it('treats a one-word event of word-level captions (which has no tOffsetMs) as part of the word-level track', () => {
+    const ws = [
+      ...words('Regular verbs. They follow the rule.', { startMs: 0, precise: true }),
+      ...words('Easy.', { startMs: 1850 }),
+      ...words('And most verbs in English are regular.', { startMs: 2200, precise: true }),
+    ];
+    expect(segment(ws).map((s) => s.text)).toEqual([
+      'Regular verbs. They follow the rule. Easy.',
+      'And most verbs in English are regular.',
+    ]);
+  });
+
+  it('f2FlKi3GNvQ.manual.json: the presenters’ greetings stay two sentences', () => {
+    const out = segment(parseJson3(loadCaptionFixture('f2FlKi3GNvQ.manual.json')));
+    expect(out.slice(0, 3).map((s) => s.text)).toEqual(['Hi Phil.', 'Hi Becca.', 'Phil, I have a question for you.']);
+  });
+
+  it.each(['68w4SCbKwLo.asr.json', 'wqoTe3CLV_0.asr.json'] as const)('%s: no sentence spans two speakers', (name) => {
+    const out = segment(parseJson3(loadCaptionFixture(name)));
+    const spanning = out.filter((s) => s.words.slice(1).some((w) => w.turnStart)).map((s) => s.text);
+    expect(spanning).toEqual([]);
+  });
+});
+
 describe('segment', () => {
   it('cuts at sentence ends when punctuated', () => {
     const ws = words('Hello Mr. Smith. How are you? I am fine.');
@@ -123,9 +207,10 @@ describe('segment', () => {
   });
 
   it('merges a short sentence into the closer neighbour', () => {
-    const a = words('I went home.');
-    const b = words('Oh no.', { startMs: lastEnd(a) + 200 });
-    const c = words('Then it rained hard.', { startMs: lastEnd(b) + 2000 });
+    // Word-level: in line-level captions a short sentence that is a caption of its own stays apart (speaker tests).
+    const a = words('I went home.', { precise: true });
+    const b = words('Oh no.', { startMs: lastEnd(a) + 200, precise: true });
+    const c = words('Then it rained hard.', { startMs: lastEnd(b) + 2000, precise: true });
     const out = segment([...a, ...b, ...c]);
     expect(out.map((s) => s.text)).toEqual(['I went home. Oh no.', 'Then it rained hard.']);
   });

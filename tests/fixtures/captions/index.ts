@@ -10,6 +10,8 @@ export const CAPTION_FIXTURES = [
   'iG9CE55wbtY.asr.json',
   '68w4SCbKwLo.asr.json',
   'M_RcV4WSc3k.asr.json',
+  'wqoTe3CLV_0.asr.json',
+  'f2FlKi3GNvQ.manual.json',
 ] as const;
 
 export type CaptionFixture = (typeof CAPTION_FIXTURES)[number];
