@@ -385,6 +385,76 @@ input[type='range']:focus-visible {
   font-weight: 500;
 }
 
+/* ---------- Word popup (finished sentence) ---------- */
+
+.dp-word-popup {
+  position: absolute;
+  z-index: 30;
+  width: max-content;
+  min-width: 200px;
+  max-width: min(360px, 100%);
+  padding: 10px 12px;
+  border: 1px solid var(--dp-border);
+  border-radius: 8px;
+  background: var(--dp-bg);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+  text-align: left;
+}
+
+.dp-panel[data-theme='dark'] .dp-word-popup {
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.55);
+}
+
+.dp-popup-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.dp-popup-word {
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.dp-popup-pos {
+  flex: 1;
+  color: var(--dp-text-2);
+}
+
+.dp-popup-close {
+  margin-left: auto;
+  align-self: center;
+}
+
+.dp-popup-listen {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 4px;
+}
+
+.dp-popup-row,
+.dp-popup-status {
+  margin-top: 4px;
+}
+
+.dp-popup-status {
+  color: var(--dp-text-2);
+}
+
+.dp-popup-label {
+  color: var(--dp-text-2);
+  font-weight: 500;
+}
+
+.dp-popup-defs {
+  margin: 2px 0 0;
+  padding-left: 18px;
+}
+
+.dp-popup-defs em {
+  color: var(--dp-text-2);
+}
+
 /* ---------- Buttons: primary, secondary, icon ---------- */
 
 .dp-btn {
