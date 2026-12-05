@@ -40,6 +40,7 @@ function fakeBridge(info: PlayerInfo | null = INFO, captured: CapturedTimedtext[
 function fakePort() {
   return {
     currentTimeMs: () => 0,
+    playbackRate: (): number => 1,
     isPaused: (): boolean => true,
     seekMs: vi.fn<(ms: number) => void>(),
     setPlaybackRate: vi.fn<(rate: number) => void>(),
@@ -333,6 +334,30 @@ describe('DictationApp', () => {
     expect(bridge.restoreCaptions).toHaveBeenCalled();
     expect(panelHost()).toBeNull();
     expect(document.documentElement.hasAttribute('data-dp-active')).toBe(false);
+  });
+
+  it('restores the video speed it found when practice stops', async () => {
+    await updateSettings({ playbackRate: 1.3 });
+    const port = { ...fakePort(), playbackRate: () => 1.5 };
+    const { bridge } = await startApp(fakeBridge(), port);
+    expect(port.setPlaybackRate).toHaveBeenLastCalledWith(1.3);
+    expect(bridge.setRate).toHaveBeenLastCalledWith(1.3);
+    await app.stop();
+    expect(port.setPlaybackRate).toHaveBeenLastCalledWith(1.5);
+    expect(bridge.setRate).toHaveBeenLastCalledWith(1.5);
+  });
+
+  it('leaves the video speed alone when practice stops before the speed was applied (Review Focus #3)', async () => {
+    const bridge = fakeBridge();
+    bridge.getCaptured.mockImplementation(() => new Promise(() => {}));
+    const port = fakePort();
+    app = new DictationApp({ ctx, bridge, port, now: () => 0 });
+    await app.onNavigate(VIDEO);
+    void app.start({ autostart: false });
+    await waitFor(() => expect(bridge.getCaptured).toHaveBeenCalled());
+    await app.stop();
+    expect(port.setPlaybackRate).not.toHaveBeenCalled();
+    expect(bridge.setRate).not.toHaveBeenCalled();
   });
 
   it('moves the panel below the video in theater mode', async () => {

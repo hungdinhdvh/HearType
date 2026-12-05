@@ -21,6 +21,7 @@ class FakePort implements PlayerPort {
     this.paused = true;
   });
   currentTimeMs = () => this.t;
+  playbackRate = () => this.rate;
   isPaused = () => this.paused;
   isAdShowing = () => this.ad;
   onFrame(cb: () => void) {
@@ -269,6 +270,7 @@ describe('createVideoPort', () => {
     port.setPlaybackRate(0.8);
     expect(video.currentTime).toBeCloseTo(4.9);
     expect(video.playbackRate).toBeCloseTo(0.8);
+    expect(port.playbackRate()).toBeCloseTo(0.8);
     expect(port.currentTimeMs()).toBeCloseTo(4900);
     port.play();
     port.pause();
@@ -281,6 +283,7 @@ describe('createVideoPort', () => {
     document.body.innerHTML = '';
     const port = createVideoPort(document, window);
     expect(port.currentTimeMs()).toBe(0);
+    expect(port.playbackRate()).toBe(1);
     expect(() => {
       port.seekMs(1);
       port.setPlaybackRate(1.2);

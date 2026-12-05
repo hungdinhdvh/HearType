@@ -53,6 +53,8 @@ interface Practice {
   resume: { sentenceNumber: number } | null;
   hotkeys: (() => void) | null;
   cleanups: (() => void)[];
+  /** The video's speed before practice changed it, put back on stop; null until the practice speed is applied. */
+  restoreRate: number | null;
 }
 
 const sleep = (ms: number, signal: AbortSignal) =>
@@ -163,6 +165,7 @@ export class DictationApp {
       resume: null,
       hotkeys: null,
       cleanups: [],
+      restoreRate: null,
     };
     this.practice = p;
     const signal = p.abort.signal;
@@ -227,6 +230,8 @@ export class DictationApp {
       p.notices = p.notices.filter((n) => n !== 'loading');
       this.renderPanel(p);
       this.ensureHotkeys(p);
+      // During an ad the <video> plays at the ad's speed, not the learner's: fall back to normal speed.
+      p.restoreRate = this.deps.port.isAdShowing() ? 1 : this.deps.port.playbackRate();
       this.player.setRate(s.playbackRate);
       void this.deps.bridge.setRate(s.playbackRate).catch(() => {});
       this.cueCurrentSentence(p);
@@ -248,7 +253,13 @@ export class DictationApp {
     p.ui = null;
     setPageMode(document, { active: false, layout: 'side' });
     this.renderStart();
-    await Promise.allSettled([this.persist(p), this.deps.bridge.restoreCaptions()]);
+    const rate = p.restoreRate;
+    if (rate !== null) this.player.setRate(rate);
+    await Promise.allSettled([
+      this.persist(p),
+      this.deps.bridge.restoreCaptions(),
+      rate !== null ? this.deps.bridge.setRate(rate) : null,
+    ]);
   }
 
   // ---------- panel ----------
