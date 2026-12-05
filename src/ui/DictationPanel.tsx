@@ -111,6 +111,8 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
   const isLast = state.index === state.sentences.length - 1;
   const canAdvance = canAdvanceNow(state);
   const hasWrong = state.lastCheck?.statuses.includes('wrong') ?? false;
+  /** Nothing left to hint at or reveal. */
+  const nothingHidden = state.answerShown || state.lastCheck?.allCorrect === true;
 
   const tabsHeader = (
     <header class="dp-tabs-bar" key="h">
@@ -294,10 +296,10 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
           <button type="button" class="dp-btn dp-btn-primary" title="Enter" onClick={() => p.dispatch({ type: 'enter' })}>
             {canAdvance && !isLast ? `${t('next')} →` : t('check')}
           </button>
-          <button type="button" class="dp-btn" onClick={() => p.dispatch({ type: 'hint' })}>
+          <button type="button" class="dp-btn" disabled={nothingHidden} onClick={() => p.dispatch({ type: 'hint' })}>
             {t('hint')}
           </button>
-          <button type="button" class="dp-btn" onClick={() => p.dispatch({ type: 'reveal' })}>
+          <button type="button" class="dp-btn" disabled={nothingHidden} onClick={() => p.dispatch({ type: 'reveal' })}>
             {t('reveal')}
           </button>
         </div>

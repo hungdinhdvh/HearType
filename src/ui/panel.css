@@ -491,8 +491,10 @@ input[type='range']:focus-visible {
   text-decoration: underline dotted;
 }
 
-.dp-word-revealed {
-  color: var(--dp-bad);
+.dp-word-shown {
+  color: var(--dp-text);
+  text-decoration: underline dotted var(--dp-text-2);
+  text-underline-offset: 4px;
 }
 
 .dp-word-masked {

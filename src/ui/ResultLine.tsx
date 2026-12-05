@@ -21,7 +21,9 @@ export function ResultLine(p: ResultLineProps) {
   const word = (token: string, i: number) => {
     const status = p.check?.statuses[i];
     if (p.answerShown) {
-      return <span class={`dp-word ${status === 'wrong' ? 'dp-word-revealed' : 'dp-word-ok'}`}>{token}</span>;
+      // Only what the learner typed right is green; the rest of a shown answer is plain text (C10).
+      const kind = status === 'correct' ? 'ok' : status === 'ignored' ? 'ignored' : 'shown';
+      return <span class={`dp-word dp-word-${kind}`}>{token}</span>;
     }
     if (status === 'correct' || (status === undefined && letterCount(token) === 0)) {
       return <span class="dp-word dp-word-ok">{token}</span>;

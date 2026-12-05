@@ -154,6 +154,41 @@ describe('DictationPanel', () => {
     expect(screen.getByTestId('result-line').textContent?.replace(/\s+/g, ' ').trim()).toBe(EXAMPLE);
   });
 
+  it('shows a revealed answer in the normal text color, not as correct (C10)', () => {
+    renderPanel({ state: sessionOf([EXAMPLE], { type: 'reveal' }) });
+    const line = screen.getByTestId('result-line');
+    expect(line.querySelectorAll('.dp-word-ok')).toHaveLength(0);
+    expect(line.querySelectorAll('.dp-word-shown')).toHaveLength(14);
+  });
+
+  it('keeps the words typed right green when the answer is revealed after a check (C10)', () => {
+    const state = sessionOf(
+      [EXAMPLE, 'Second one here.'],
+      { type: 'input', value: 'so today i want to talk to you about some thing that change my life' },
+      { type: 'enter' },
+      { type: 'reveal' },
+    );
+    renderPanel({ state });
+    const line = screen.getByTestId('result-line');
+    expect(line.querySelectorAll('.dp-word-ok')).toHaveLength(12);
+    expect([...line.querySelectorAll('.dp-word-shown')].map((w) => w.textContent)).toEqual(['something', 'changed']);
+  });
+
+  it.each([
+    ['the answer is shown', sessionOf([EXAMPLE, 'b c d.'], { type: 'reveal' })],
+    ['every word is right', sessionOf([EXAMPLE, 'b c d.'], { type: 'input', value: EXAMPLE }, { type: 'enter' })],
+  ])('disables Hint and Show answer once %s (C10)', (_, state) => {
+    renderPanel({ state });
+    expect((screen.getByText(t('hint')) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByText(t('reveal')) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('keeps Hint and Show answer usable while words are still wrong', () => {
+    renderPanel({ state: checked() });
+    expect((screen.getByText(t('hint')) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByText(t('reveal')) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('sends typing as input actions only', () => {
     const { props } = renderPanel({ state: sessionOf([EXAMPLE]) });
     fireEvent.input(screen.getByPlaceholderText(t('inputPlaceholder')), { target: { value: 'so' } });
