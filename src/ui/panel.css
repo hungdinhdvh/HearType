@@ -79,15 +79,30 @@ input[type='range']:focus-visible {
   outline-offset: 2px;
 }
 
-/* ---------- Start button (next to Like / Share) ---------- */
+/* ---------- Start button (first in YouTube's action row, before Like) ---------- */
+
+/*
+ * The host is a flex item of YouTube's button row: it takes the row's height, so the button is as tall as
+ * Like and Share (36 or 40px, whichever YouTube uses) and lines up with them. !important and the tag name
+ * outrank WXT's `:host{all:initial !important}` reset.
+ */
+:host(dictation-practice-start) {
+  display: flex !important;
+  align-self: stretch !important;
+  flex-shrink: 0 !important;
+  margin-right: 8px !important;
+}
+
+:host(dictation-practice-start) > div {
+  display: flex;
+}
 
 .dp-start {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 36px;
+  min-height: 36px;
   padding: 0 16px;
-  margin-left: 8px;
   border: 0;
   border-radius: 18px;
   background: var(--dp-surface);

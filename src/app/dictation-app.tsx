@@ -104,7 +104,7 @@ export class DictationApp {
       name: 'dictation-practice-start',
       position: 'inline',
       anchor: SEL.startAnchor,
-      append: 'last',
+      append: 'first',
       onMount: (container) => {
         this.renderStart(container);
         return container;

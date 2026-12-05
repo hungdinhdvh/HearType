@@ -4,7 +4,8 @@ export const SEL = {
   secondary: '#secondary',
   below: '#below',
   player: '#movie_player',
-  startAnchor: '#below ytd-watch-metadata #top-row',
+  /** YouTube's action buttons (Like, Share…): the start button goes first in this row, before the ⋯ menu. */
+  startAnchor: '#below ytd-watch-metadata #top-row #actions #top-level-buttons-computed',
 } as const;
 
 export function getVideoIdFromUrl(href: string): string | null {

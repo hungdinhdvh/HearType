@@ -54,7 +54,13 @@ function fakePort() {
 const PAGE = `
   <ytd-watch-flexy is-two-columns_>
     <div id="movie_player"></div>
-    <div id="below"><ytd-watch-metadata><div id="top-row"></div></ytd-watch-metadata></div>
+    <div id="below"><ytd-watch-metadata><div id="top-row">
+      <div id="owner"></div>
+      <div id="actions"><ytd-menu-renderer>
+        <div id="top-level-buttons-computed"><segmented-like-dislike-button-view-model></segmented-like-dislike-button-view-model></div>
+        <yt-button-shape id="more"></yt-button-shape>
+      </ytd-menu-renderer></div>
+    </div></ytd-watch-metadata></div>
     <div id="secondary"><div id="secondary-inner"></div></div>
   </ytd-watch-flexy>`;
 
@@ -85,10 +91,13 @@ async function startApp(bridge = fakeBridge(), port = fakePort()) {
 }
 
 describe('DictationApp', () => {
-  it('mounts the start button under the video', async () => {
+  it("mounts the start button first in YouTube's action buttons, before Like and the ⋯ menu (C11)", async () => {
     app = new DictationApp({ ctx, bridge: fakeBridge(), port: fakePort(), now: () => 0 });
     await app.mountStartButton();
-    await waitFor(() => expect(document.querySelector('#top-row dictation-practice-start')).not.toBeNull());
+    await waitFor(() =>
+      expect(document.querySelector('#top-level-buttons-computed > :first-child')?.tagName).toBe('DICTATION-PRACTICE-START'),
+    );
+    expect(document.querySelectorAll('dictation-practice-start')).toHaveLength(1);
   });
 
   it('mounts one start button when two navigation events overlap', async () => {
