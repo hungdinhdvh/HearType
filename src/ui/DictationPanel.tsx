@@ -250,6 +250,7 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
         t={t}
         onToggle={p.onTogglePlay}
         onSeek={p.onSeek}
+        onSeekEnd={() => input.current?.focus({ preventScroll: true })}
         onRate={handleRate}
       />
       <textarea

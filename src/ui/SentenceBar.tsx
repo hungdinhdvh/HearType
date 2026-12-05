@@ -37,6 +37,8 @@ export interface SentenceBarProps {
   t: T;
   onToggle(): void;
   onSeek(ms: number): void;
+  /** A seek made with the mouse is over (released), so typing can go back to the answer box. */
+  onSeekEnd?(): void;
   onRate(rate: PlaybackRate): void;
 }
 
@@ -45,6 +47,13 @@ export function SentenceBar(p: SentenceBarProps): JSX.Element {
   const [now, setNow] = useState(() => p.clock.read());
   const [menuOpen, setMenuOpen] = useState(false);
   const rateWrap = useRef<HTMLDivElement>(null);
+  /** The seek bar is held with the mouse; keyboard seeking never sets it, so focus stays for arrow keys. */
+  const seekingWithPointer = useRef(false);
+  const endPointerSeek = () => {
+    if (!seekingWithPointer.current) return;
+    seekingWithPointer.current = false;
+    p.onSeekEnd?.();
+  };
 
   useEffect(() => {
     const update = () => {
@@ -96,6 +105,11 @@ export function SentenceBar(p: SentenceBarProps): JSX.Element {
           aria-label={p.t('seek')}
           aria-valuetext={time}
           onInput={(e) => p.onSeek(p.range.startMs + Number(e.currentTarget.value))}
+          onPointerDown={() => {
+            seekingWithPointer.current = true;
+          }}
+          onPointerUp={endPointerSeek}
+          onChange={endPointerSeek}
         />
       </div>
       <div class="dp-rate-wrap" ref={rateWrap}>

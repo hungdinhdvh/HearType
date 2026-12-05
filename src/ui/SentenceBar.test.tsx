@@ -8,7 +8,7 @@ const t = createT('en');
 const RANGE = { startMs: 5000, endMs: 8000 };
 
 function renderBar(clock = new FakeClock()) {
-  const props = { range: RANGE, clock, rate: 1 as const, t, onToggle: vi.fn(), onSeek: vi.fn(), onRate: vi.fn() };
+  const props = { range: RANGE, clock, rate: 1 as const, t, onToggle: vi.fn(), onSeek: vi.fn(), onSeekEnd: vi.fn(), onRate: vi.fn() };
   return { clock, props, ...render(<SentenceBar {...props} />) };
 }
 
@@ -62,6 +62,30 @@ describe('SentenceBar', () => {
     const { props } = renderBar();
     fireEvent.input(screen.getByLabelText(t('seek')), { target: { value: '1500' } });
     expect(props.onSeek).toHaveBeenCalledWith(6500);
+  });
+
+  it('reports the end of a mouse seek once, on release or on change (B4)', () => {
+    const { props } = renderBar();
+    const seek = screen.getByLabelText(t('seek'));
+    fireEvent.pointerDown(seek);
+    fireEvent.input(seek, { target: { value: '900' } });
+    fireEvent.pointerUp(seek);
+    fireEvent.change(seek);
+    expect(props.onSeekEnd).toHaveBeenCalledTimes(1);
+
+    fireEvent.pointerDown(seek);
+    fireEvent.change(seek);
+    fireEvent.pointerUp(seek);
+    expect(props.onSeekEnd).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps focus on the seek bar for keyboard seeking (Review Focus #4)', () => {
+    const { props } = renderBar();
+    const seek = screen.getByLabelText(t('seek'));
+    fireEvent.keyDown(seek, { key: 'ArrowRight' });
+    fireEvent.input(seek, { target: { value: '100' } });
+    fireEvent.change(seek);
+    expect(props.onSeekEnd).not.toHaveBeenCalled();
   });
 
   it('opens the speed menu with all 14 rates, marks the active one, selects a speed and closes on Escape / outside click', () => {

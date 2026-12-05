@@ -174,6 +174,16 @@ describe('DictationPanel', () => {
     expect(document.activeElement).toBe(box);
   });
 
+  it('puts focus back in the answer box after seeking with the mouse (B4)', () => {
+    renderPanel({ state: sessionOf([EXAMPLE]) });
+    const box = screen.getByPlaceholderText(t('inputPlaceholder'));
+    const seek = screen.getByLabelText(t('seek'));
+    seek.focus();
+    fireEvent.pointerDown(seek);
+    fireEvent.pointerUp(seek);
+    expect(document.activeElement).toBe(box);
+  });
+
   it('wires the action buttons and play bar callbacks', () => {
     const { props } = renderPanel({ state: sessionOf([EXAMPLE, 'Second one here.']) });
     fireEvent.click(screen.getByText(t('check')));
