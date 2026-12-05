@@ -31,11 +31,29 @@ describe('parseEntries', () => {
   });
 
   it('skips phonetics without text and keeps one unlabeled IPA beside a single label', () => {
-    expect(parseEntries(fixture('does'))?.ipa).toEqual([
-      { label: null, text: '/dəʊz/' },
-      { label: 'us', text: '/doʊz/' },
+    const json = [{ word: 'x', phonetics: [{ audio: 'x-us.mp3' }, { text: '/a/' }, { text: '/b/', audio: 'x-us.mp3' }], meanings: [] }];
+    expect(parseEntries(json)?.ipa).toEqual([
+      { label: null, text: '/a/' },
+      { label: 'us', text: '/b/' },
     ]);
     expect(parseEntries(fixture('tasks'))?.ipa).toEqual([{ label: 'uk', text: '/tæsks/' }]);
+  });
+
+  it('ignores a later entry that is another word spelled the same ("does" of "doe")', () => {
+    const info = parseEntries(fixture('does'))!;
+    expect(info.ipa).toEqual([]);
+    expect(info.partsOfSpeech).toEqual(['verb']);
+    expect(info.definitions.map((d) => d.partOfSpeech)).toEqual(['verb']);
+  });
+
+  it('ignores a later entry pronounced differently, and keeps one pronounced the same', () => {
+    const m = (pos: string) => ({ partOfSpeech: pos, definitions: [{ definition: `${pos} def` }] });
+    const lead = [
+      { word: 'lead', phonetics: [{ text: '/liːd/' }], meanings: [m('verb')] },
+      { word: 'lead', phonetics: [{ text: '/lɛd/' }], meanings: [m('noun')] },
+    ];
+    expect(parseEntries(lead)).toMatchObject({ partsOfSpeech: ['verb'], ipa: [{ label: null, text: '/liːd/' }] });
+    expect(parseEntries(fixture('water'))?.partsOfSpeech).toEqual(['noun', 'verb']);
   });
 
   it('keeps at most two unlabeled IPA when nothing is labeled, without duplicates', () => {
@@ -61,8 +79,8 @@ describe('parseEntries', () => {
   it('keeps at most three distinct parts of speech across entries', () => {
     const m = (pos: string) => ({ partOfSpeech: pos, definitions: [{ definition: `${pos} def` }] });
     const json = [
-      { word: 'x', phonetics: [], meanings: [m('verb'), m('noun')] },
-      { word: 'x', phonetics: [], meanings: [m('noun'), m('adjective'), m('adverb')] },
+      { word: 'x', phonetic: '/x/', phonetics: [], meanings: [m('verb'), m('noun')] },
+      { word: 'x', phonetic: '/x/', phonetics: [], meanings: [m('noun'), m('adjective'), m('adverb')] },
     ];
     const info = parseEntries(json)!;
     expect(info.partsOfSpeech).toEqual(['verb', 'noun', 'adjective']);

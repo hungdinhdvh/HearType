@@ -64,11 +64,30 @@ function pickIpa(entries: RawEntry[]): WordInfo['ipa'] {
   ];
 }
 
+/** Every IPA text an entry gives, labeled or not. */
+function ipaTexts(e: RawEntry): Set<string> {
+  const texts = (e.phonetics ?? []).map((p) => str(p.text));
+  return new Set([...texts, str(e.phonetic)].filter((t): t is string => t !== null));
+}
+
+/**
+ * The entries that describe the first one's word: the first, and later ones pronounced the same.
+ * The dictionary gives homographs separate entries ("does" the verb, "does" the plural of "doe");
+ * mixing their IPA or parts of speech would show a learner the wrong pronunciation.
+ */
+function sameWord(entries: RawEntry[]): RawEntry[] {
+  const [first, ...rest] = entries;
+  if (!first) return [];
+  const sounds = ipaTexts(first);
+  return [first, ...rest.filter((e) => [...ipaTexts(e)].some((t) => sounds.has(t)))];
+}
+
 /** The dictionary's answer for one word, or null when it has none (a 404 body, an empty list, anything else). */
 export function parseEntries(json: unknown): WordInfo | null {
   if (!Array.isArray(json) || json.length === 0) return null;
-  const entries = json.filter((e): e is RawEntry => typeof e === 'object' && e !== null);
-  const word = entries.map((e) => str(e.word)).find((w) => w !== null);
+  const all = json.filter((e): e is RawEntry => typeof e === 'object' && e !== null && str((e as RawEntry).word) !== null);
+  const entries = sameWord(all);
+  const word = entries[0] ? str(entries[0].word) : null;
   if (!word) return null;
 
   const definitions: WordInfo['definitions'] = [];
