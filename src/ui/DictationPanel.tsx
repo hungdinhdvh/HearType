@@ -322,7 +322,7 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
       </div>
     ) : (
       <div key="transcript" role="tabpanel" aria-labelledby="dp-tab-transcript">
-        <Transcript sentences={state.sentences} index={state.index} onPick={handlePickTranscript} />
+        <Transcript sentences={state.sentences} index={state.index} progress={state.progress} onPick={handlePickTranscript} />
       </div>
     ),
   ]);

@@ -619,6 +619,27 @@ button.dp-word-bad:hover {
   background: var(--dp-accent-soft);
 }
 
+/* Room for the ✓ on every row, so the text lines up whether a row is marked or not. */
+.dp-tx-row {
+  position: relative;
+  padding-left: 26px;
+}
+
+.dp-tx-row[data-status]::before {
+  content: '✓';
+  position: absolute;
+  left: 8px;
+  font-weight: 700;
+}
+
+.dp-tx-row[data-status='done']::before {
+  color: var(--dp-ok);
+}
+
+.dp-tx-row[data-status='revealed']::before {
+  color: var(--dp-text-2);
+}
+
 /* ---------- Resume prompt ---------- */
 
 .dp-resume {
