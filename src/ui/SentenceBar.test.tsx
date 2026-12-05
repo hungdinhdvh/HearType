@@ -88,7 +88,7 @@ describe('SentenceBar', () => {
     expect(props.onSeekEnd).not.toHaveBeenCalled();
   });
 
-  it('opens the speed menu with all 14 rates, marks the active one, selects a speed and closes on Escape / outside click', () => {
+  it('opens the speed menu with all 14 rates (no "Speed:" prefix, C12), marks the active one, selects a speed and closes on Escape / outside click', () => {
     const { props } = renderBar();
     const trigger = screen.getByLabelText(t('speed'));
     expect(trigger.textContent).toContain('1x');
@@ -98,24 +98,25 @@ describe('SentenceBar', () => {
     const menu = screen.getByTestId('speed-menu');
     const items = [...menu.querySelectorAll('button')];
     expect(items.map((b) => b.textContent)).toEqual([
-      'Speed: 0.25x',
-      'Speed: 0.5x',
-      'Speed: 0.6x',
-      'Speed: 0.7x',
-      'Speed: 0.8x',
-      'Speed: 0.9x',
-      'Speed: 1x',
-      'Speed: 1.1x',
-      'Speed: 1.2x',
-      'Speed: 1.3x',
-      'Speed: 1.4x',
-      'Speed: 1.5x',
-      'Speed: 1.75x',
-      'Speed: 2x',
+      '0.25x',
+      '0.5x',
+      '0.6x',
+      '0.7x',
+      '0.8x',
+      '0.9x',
+      '1x',
+      '1.1x',
+      '1.2x',
+      '1.3x',
+      '1.4x',
+      '1.5x',
+      '1.75x',
+      '2x',
     ]);
-    expect(items.find((b) => b.getAttribute('aria-pressed') === 'true')?.textContent).toBe('Speed: 1x');
+    expect(items.find((b) => b.getAttribute('aria-pressed') === 'true')?.textContent).toBe('1x');
+    expect(trigger.classList.contains('dp-btn')).toBe(true);
 
-    fireEvent.click(screen.getByText('Speed: 0.8x'));
+    fireEvent.click(screen.getByText('0.8x'));
     expect(props.onRate).toHaveBeenCalledWith(0.8);
     expect(screen.queryByTestId('speed-menu')).toBeNull();
 

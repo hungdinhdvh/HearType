@@ -8,6 +8,7 @@ import { computeStats } from '../session/stats';
 import type { SessionAction, SessionState } from '../session/types';
 import type { Layout, PlaybackRate } from '../storage/schema';
 import './panel.css';
+import { MenuButton, type MenuItem } from './MenuButton';
 import { ProgressBar } from './ProgressBar';
 import { ResultLine } from './ResultLine';
 import { ResumePrompt } from './ResumePrompt';
@@ -72,11 +73,11 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
 
   const headActions = (
     <div class="dp-head-actions">
-      <button type="button" class="dp-chip" onClick={p.onSwapLayout}>
-        {t('swapLayout')}
+      <button type="button" class="dp-icon-btn" aria-label={t('moveLayout')} title={t('moveLayout')} onClick={p.onSwapLayout}>
+        ⇄
       </button>
-      <button type="button" class="dp-chip" onClick={p.onExit}>
-        {t('exit')}
+      <button type="button" class="dp-icon-btn" aria-label={t('stopButton')} title={t('stopButton')} onClick={p.onExit}>
+        ✕
       </button>
     </div>
   );
@@ -175,6 +176,13 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
     input.current?.focus({ preventScroll: true });
   };
 
+  /** Segmentation edits, under ⋯: only those that apply to this sentence now. */
+  const moreItems: MenuItem[] = [];
+  if (!isLast) moreItems.push({ key: 'merge', label: t('mergeNext'), onSelect: () => p.dispatch({ type: 'merge' }) });
+  if (state.answerShown) {
+    moreItems.push({ key: 'split', label: t('splitHere'), pressed: splitMode, onSelect: () => setSplitMode((m) => !m) });
+  }
+
   const jumpDigits = Math.max(String(state.sentences.length).length, shownJump.length, 1);
 
   const dictationBody = p.resume ? (
@@ -184,7 +192,7 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
       <div class="dp-nav">
         <button
           type="button"
-          class="dp-nav-btn"
+          class="dp-icon-btn"
           disabled={isFirst}
           aria-label={t('previous')}
           title={`${t('previous')} (Alt+,)`}
@@ -233,7 +241,7 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
         </form>
         <button
           type="button"
-          class="dp-nav-btn"
+          class="dp-icon-btn"
           disabled={isLast}
           aria-label={t('next')}
           title={`${t('next')} (Alt+.)`}
@@ -287,17 +295,8 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
             {t('reveal')}
           </button>
         </div>
-      </div>
-      <div class="dp-row-buttons dp-edit-buttons">
-        {!isLast && (
-          <button type="button" class="dp-link" onClick={() => p.dispatch({ type: 'merge' })}>
-            {t('mergeNext')}
-          </button>
-        )}
-        {state.answerShown && (
-          <button type="button" class="dp-link" aria-pressed={splitMode} onClick={() => setSplitMode((m) => !m)}>
-            {t('splitHere')}
-          </button>
+        {moreItems.length > 0 && (
+          <MenuButton label={t('more')} buttonClass="dp-icon-btn" content="⋯" items={moreItems} testId="more-menu" />
         )}
       </div>
       {stats.total > 0 && stats.completed === stats.total && <p class="dp-complete">{t('videoComplete')}</p>}

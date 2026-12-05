@@ -168,7 +168,7 @@ describe('DictationPanel', () => {
     expect(document.activeElement).toBe(box);
 
     fireEvent.click(screen.getByLabelText(t('speed')));
-    const option = screen.getByText(t('speedOption', { rate: 0.6 }));
+    const option = screen.getByText('0.6x');
     option.focus();
     fireEvent.click(option);
     expect(document.activeElement).toBe(box);
@@ -189,6 +189,7 @@ describe('DictationPanel', () => {
     fireEvent.click(screen.getByText(t('check')));
     fireEvent.click(screen.getByText(t('hint')));
     fireEvent.click(screen.getByText(t('reveal')));
+    fireEvent.click(screen.getByLabelText(t('more')));
     fireEvent.click(screen.getByText(t('mergeNext')));
     expect((props.dispatch as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0].type)).toEqual(['enter', 'hint', 'reveal', 'merge']);
     fireEvent.click(screen.getByLabelText(t('play')));
@@ -196,11 +197,11 @@ describe('DictationPanel', () => {
     fireEvent.input(screen.getByLabelText(t('seek')), { target: { value: '500' } });
     expect(props.onSeek).toHaveBeenCalledWith(1500);
     fireEvent.click(screen.getByLabelText(t('speed')));
-    fireEvent.click(screen.getByText(t('speedOption', { rate: 1.3 })));
+    fireEvent.click(screen.getByText('1.3x'));
     expect(props.onRate).toHaveBeenCalledWith(1.3);
-    fireEvent.click(screen.getByText(t('swapLayout')));
+    fireEvent.click(screen.getByLabelText(t('moveLayout')));
     expect(props.onSwapLayout).toHaveBeenCalled();
-    fireEvent.click(screen.getByText(t('exit')));
+    fireEvent.click(screen.getByLabelText(t('stopButton')));
     expect(props.onExit).toHaveBeenCalled();
   });
 
@@ -228,13 +229,39 @@ describe('DictationPanel', () => {
     expect(screen.getByText('Tiếp tục từ câu 2?')).toBeTruthy();
   });
 
-  it('offers merging except on the last sentence', () => {
+  it('has no ⋯ menu on the last sentence before the answer is shown (Review Focus #5)', () => {
     renderPanel({ state: sessionOf([EXAMPLE]) });
-    expect(screen.queryByText(t('mergeNext'))).toBeNull();
+    expect(screen.queryByLabelText(t('more'))).toBeNull();
+  });
+
+  it('lists in ⋯ only what applies: merge before the last sentence, split once the answer is shown', () => {
+    const menuItems = () => {
+      fireEvent.click(screen.getByLabelText(t('more')));
+      return [...screen.getByTestId('more-menu').querySelectorAll('button')].map((b) => b.textContent);
+    };
+    const first = renderPanel({ state: sessionOf([EXAMPLE, 'Second one here.']) });
+    expect(menuItems()).toEqual([t('mergeNext')]);
+    first.unmount();
+    const last = renderPanel({ state: sessionOf([EXAMPLE], { type: 'reveal' }) });
+    expect(menuItems()).toEqual([t('splitHere')]);
+    last.unmount();
+    renderPanel({ state: sessionOf([EXAMPLE, 'Second one here.'], { type: 'reveal' }) });
+    expect(menuItems()).toEqual([t('mergeNext'), t('splitHere')]);
+  });
+
+  it('uses only the three button kinds besides tabs, words, menus and transcript rows (C7)', () => {
+    const allowed = ['dp-btn', 'dp-icon-btn', 'dp-tab', 'dp-word', 'dp-gap', 'dp-menu-item'];
+    const { container } = renderPanel({ state: checked() });
+    fireEvent.click(screen.getByLabelText(t('speed')));
+    const odd = [...container.querySelectorAll('button')].filter((b) => !allowed.some((c) => b.classList.contains(c)));
+    expect(odd.map((b) => b.outerHTML)).toEqual([]);
+    const nav = [t('previous'), t('next'), t('play'), t('moveLayout'), t('stopButton'), t('more')];
+    for (const label of nav) expect(screen.getByLabelText(label).classList.contains('dp-icon-btn')).toBe(true);
   });
 
   it('splits between two words once the answer is shown', () => {
     const { props } = renderPanel({ state: sessionOf([EXAMPLE], { type: 'reveal' }) });
+    fireEvent.click(screen.getByLabelText(t('more')));
     fireEvent.click(screen.getByText(t('splitHere')));
     expect(screen.getByText(t('splitTip'))).toBeTruthy();
     fireEvent.click(screen.getAllByTestId('split-gap')[4]!);
@@ -272,7 +299,7 @@ describe('DictationPanel', () => {
     const { props } = renderPanel({ state: null, notices: ['noEnglishCaptions'] });
     expect(screen.getByText(t('noEnglishCaptions'))).toBeTruthy();
     expect(screen.queryByPlaceholderText(t('inputPlaceholder'))).toBeNull();
-    fireEvent.click(screen.getByText(t('exit')));
+    fireEvent.click(screen.getByLabelText(t('stopButton')));
     expect(props.onExit).toHaveBeenCalled();
   });
 
