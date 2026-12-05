@@ -186,7 +186,7 @@ export function WordPopup(p: WordPopupProps): JSX.Element {
           <span class="dp-popup-label">{t('ipa')}</span> {formatIpa(info.ipa)}
         </div>
       )}
-      <div class="dp-popup-body" data-testid="popup-body" tabIndex={0}>
+      <div key={token} class="dp-popup-body" data-testid="popup-body" tabIndex={0}>
         {status && (
           <div class="dp-popup-status" role="status">
             {t(status)}

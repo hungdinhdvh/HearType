@@ -241,7 +241,53 @@ describe('lookupWord', () => {
     const res = (await lookupWord('Monday.', { lang: 'vi', fetch, cache })) as WordInfo;
     expect(res.word).toBe('Monday');
     expect(res.entries[0]!.senses[0]!.text).toBe('Thứ Hai.');
-    expect(cache.map.get('vi:monday')).toEqual(res);
+  });
+
+  it('checks vi.wiktionary.org for capitalized candidate before falling back to en.wiktionary.org, and does not let lowercase not-found block capitalized proper nouns', async () => {
+    const cache = memoryCache();
+    const fetch = createRouter({
+      vi: { English: viHtml('<div class="mw-heading mw-heading3"><h3>Danh từ</h3></div><ol><li>Tiếng Anh.</li></ol>'), Monday: VI_MONDAY },
+      enDef: {
+        english: {
+          en: [{ partOfSpeech: 'Noun', language: 'English', definitions: [{ definition: 'Spinning motion given to a billiard ball.' }] }],
+        },
+      },
+    });
+
+    const enWord = (await lookupWord('English,', { lang: 'vi', fetch, cache })) as WordInfo;
+    expect(enWord.sourceLang).toBe('vi');
+    expect(enWord.word).toBe('English');
+    expect(enWord.entries[0]!.senses[0]!.text).toBe('Tiếng Anh.');
+
+    // ASR auto-captions might first look up lowercase 'monday' -> 'not-found'
+    expect(await lookupWord('monday', { lang: 'vi', fetch, cache })).toBe('not-found');
+    // Later looking up capitalized 'Monday' must still succeed!
+    const monday = (await lookupWord('Monday', { lang: 'vi', fetch, cache })) as WordInfo;
+    expect(monday.word).toBe('Monday');
+    expect(monday.entries[0]!.senses[0]!.text).toBe('Thứ Hai.');
+  });
+
+  it('does not fetch en pronunciation for base lemma when base already has IPA, and degrades gracefully if en pronunciation fails during en lookup', async () => {
+    const cache = memoryCache();
+    const fetch = createRouter({
+      vi: { walked: VI_WALKED, walk: VI_WALK },
+      enToc: { walk: EN_TOC_WITH_PRON },
+      enPron: { 'walk#2': EN_HARD_PRON },
+    });
+
+    await lookupWord('walked', { lang: 'vi', fetch, cache });
+    const calledUrls = fetch.mock.calls.map((c) => String(c[0]));
+    expect(calledUrls.some((u) => u.includes('en.wiktionary.org') && u.includes('page=walk&'))).toBe(false);
+
+    const cache2 = memoryCache();
+    const failingPronFetch = vi.fn(async (urlStr: string) => {
+      const u = new URL(urlStr);
+      if (u.pathname.startsWith('/api/rest_v1/page/definition/')) return jsonRes(200, EN_PODCAST_DEFS);
+      throw new TypeError('en api.php 503');
+    });
+    const pod = (await lookupWord('podcast', { lang: 'en', fetch: failingPronFetch, cache: cache2 })) as WordInfo;
+    expect(pod.entries[0]!.partOfSpeech).toBe('noun');
+    expect(cache2.put).not.toHaveBeenCalled();
   });
 
   it('falls back to baseForms on 404 across both wikis, placing lemma under base with empty surface audio', async () => {

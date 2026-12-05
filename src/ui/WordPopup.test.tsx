@@ -290,4 +290,36 @@ describe('WordPopup', () => {
     unmount();
     expect(service.speech.stop).toHaveBeenCalled();
   });
+
+  it('resets scroll position and collapsed <details> state when switching directly to another word', async () => {
+    const secondWord: WordInfo = {
+      ...HARD_VI,
+      word: 'soft',
+      entries: [
+        {
+          partOfSpeech: 'Tính từ',
+          senses: [{ text: 'Mềm.', examples: [] }],
+          idioms: [{ phrase: 'soft spot', meaning: 'Điểm yếu mềm.' }],
+        },
+      ],
+    };
+    const service = fakeService({
+      lookup: async (token) => (token === 'soft' ? secondWord : HARD_VI),
+    });
+    const { rerender } = render(<WordPopup token="hard" t={vi_} service={service} onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('popup-body').querySelector('details')).toBeTruthy());
+
+    const body1 = screen.getByTestId('popup-body');
+    body1.scrollTop = 180;
+    const details1 = body1.querySelector('details') as HTMLDetailsElement;
+    details1.open = true;
+    expect(details1.open).toBe(true);
+
+    rerender(<WordPopup token="soft" t={vi_} service={service} onClose={vi.fn()} />);
+    await waitFor(() => expect(text(screen.getByTestId('popup-body'))).toContain('Mềm.'));
+
+    const body2 = screen.getByTestId('popup-body');
+    expect(body2.scrollTop).toBe(0);
+    expect((body2.querySelector('details') as HTMLDetailsElement).open).toBe(false);
+  });
 });

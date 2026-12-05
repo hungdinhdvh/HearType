@@ -139,12 +139,24 @@ function parseHtmlDoc(html: string): Document {
 
 const cleanSpace = (s: string): string => s.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
 
-function headingOf(el: Element, level: 'h2' | 'h3' | 'h4'): string | null {
+function headingOf(el: Element, level: 'h2' | 'h3' | 'h4' | 'h5'): string | null {
   const h = el.matches(level) ? el : el.classList.contains(`mw-heading${level[1]}`) ? el.querySelector(level) : null;
   if (!h) return null;
   const clone = h.cloneNode(true) as Element;
   clone.querySelectorAll('.mw-editsection, style, script').forEach((n) => n.remove());
   return cleanSpace(clone.textContent ?? '');
+}
+
+function subHeadingOf(el: Element): { level: 3 | 4 | 5; title: string } | null {
+  for (const [tag, num] of [
+    ['h3', 3],
+    ['h4', 4],
+    ['h5', 5],
+  ] as const) {
+    const title = headingOf(el, tag);
+    if (title !== null) return { level: num, title };
+  }
+  return null;
 }
 
 /** Normalizes protocol-relative Wikimedia URLs and drops anything outside upload.wikimedia.org or non-audio files. */
@@ -173,17 +185,15 @@ function pickAudioSource(audioEl: Element): string | null {
 
 function classifyAccent(labelText: string, fileHint = ''): 'uk' | 'us' | null {
   const text = cleanSpace(labelText);
-  if (/\b(?:anh\s*,\s*mỹ|mỹ\s*,\s*anh|uk\s*,\s*us|us\s*,\s*uk)\b/i.test(text)) return null;
+  if (/(?<!\p{L})(?:anh\s*,\s*mỹ|mỹ\s*,\s*anh|uk\s*,\s*us|us\s*,\s*uk)(?!\p{L})/iu.test(text)) return null;
   if (
-    /\b(?:hoa kỳ|anh mỹ|general american|genam|california|u\.?s\.?|american)\b/i.test(text) ||
-    /(?:^|[^\p{L}])mỹ(?:$|[^\p{L}])/iu.test(text) ||
+    /(?<!\p{L})(?:hoa kỳ|anh mỹ|mỹ|general american|genam|california|u\.?s\.?|american)(?!\p{L})/iu.test(text) ||
     /(?:^|[/_\-\s])en-us-/i.test(fileHint)
   ) {
     return 'us';
   }
   if (
-    /\b(?:vương quốc anh|giọng anh|received pronunciation|rp|southern england|northern england|british|u\.?k\.?)\b/i.test(text) ||
-    /(?:^|[^\p{L}])anh(?:$|[^\p{L}])/iu.test(text) ||
+    /(?<!\p{L})(?:vương quốc anh|giọng anh|anh|received pronunciation|rp|southern england|northern england|british|u\.?k\.?)(?!\p{L})/iu.test(text) ||
     /(?:^|[/_\-\s])en-(?:uk|gb)-/i.test(fileHint)
   ) {
     return 'uk';
@@ -279,9 +289,15 @@ const isIdiomHeading = (title: string): boolean => /^(?:thành ngữ|cụm từ)
 function parseExampleLine(dd: Element): SenseExample | null {
   const clone = dd.cloneNode(true) as Element;
   clone.querySelectorAll('style, script, .mw-editsection').forEach((n) => n.remove());
+  const uxEx = clone.querySelector('.e-example');
+  if (uxEx) {
+    const text = cleanSpace(uxEx.textContent ?? '');
+    const translation = cleanSpace(clone.querySelector('.e-translation')?.textContent ?? '');
+    return text ? { text, ...(translation ? { translation } : {}) } : null;
+  }
   const raw = cleanSpace(clone.textContent ?? '');
   if (!raw) return null;
-  const dash = /\s+[—–]\s+/.exec(raw);
+  const dash = /\s+[—–\u2015]\s+/.exec(raw);
   if (dash && dash.index > 0) {
     const text = raw.slice(0, dash.index).trim();
     const translation = raw.slice(dash.index + dash[0].length).trim();
@@ -330,7 +346,7 @@ function parseSenseLi(li: Element): { sense: WordSense | null; inflectionTarget:
   clone.querySelectorAll('style, script, .mw-editsection').forEach((n) => n.remove());
 
   const examples: SenseExample[] = [];
-  for (const dd of clone.querySelectorAll('dl > dd')) {
+  for (const dd of clone.querySelectorAll(':scope > dl > dd')) {
     const ex = parseExampleLine(dd);
     if (ex) examples.push(ex);
   }
@@ -410,31 +426,30 @@ export function parseViWiktionary(html: string): ParsedWiktionaryPage | null {
 
   let mode: 'none' | 'pron' | 'pos' | 'idioms' | 'skip-sub' = 'none';
   let currentEntry: PosEntry | null = null;
+  let posLevel = 3;
   let seenHeadwordP = false;
 
   for (const el of sectionNodes) {
-    const h3 = headingOf(el, 'h3');
-    if (h3 !== null) {
-      currentEntry = null;
-      seenHeadwordP = false;
-      if (/^cách phát âm$/i.test(h3)) {
+    const sub = subHeadingOf(el);
+    if (sub !== null) {
+      if (/^cách phát âm(?:\s+\d+)?$/i.test(sub.title)) {
+        currentEntry = null;
+        seenHeadwordP = false;
         mode = 'pron';
-      } else if (isViPosHeading(h3)) {
-        currentEntry = { partOfSpeech: h3.replace(/\s+\d+$/, '').trim(), senses: [], idioms: [] };
-        entries.push(currentEntry);
-        mode = 'pos';
-      } else {
-        mode = 'none';
-      }
-      continue;
-    }
-
-    const h4 = headingOf(el, 'h4');
-    if (h4 !== null) {
-      if (currentEntry && isIdiomHeading(h4)) {
+      } else if (currentEntry && sub.level > posLevel && isIdiomHeading(sub.title)) {
         mode = 'idioms';
-      } else if (currentEntry) {
+      } else if (isViPosHeading(sub.title)) {
+        currentEntry = { partOfSpeech: sub.title.replace(/\s+\d+$/, '').trim(), senses: [], idioms: [] };
+        entries.push(currentEntry);
+        posLevel = sub.level;
+        seenHeadwordP = false;
+        mode = 'pos';
+      } else if (currentEntry && sub.level > posLevel) {
         mode = 'skip-sub';
+      } else {
+        currentEntry = null;
+        seenHeadwordP = false;
+        mode = 'none';
       }
       continue;
     }
@@ -584,7 +599,8 @@ export function parseEnDefinitions(json: unknown): { entries: PosEntry[]; inflec
   if (!isObj(json) || !Array.isArray(json.en)) return null;
 
   const entries: PosEntry[] = [];
-  let inflectionOf: string | null = null;
+  let totalSenses = 0;
+  const inflectionTargets: string[] = [];
 
   for (const rawPos of json.en as RawRestPos[]) {
     if (!isObj(rawPos) || !isText(rawPos.partOfSpeech) || !Array.isArray(rawPos.definitions)) continue;
@@ -597,7 +613,8 @@ export function parseEnDefinitions(json: unknown): { entries: PosEntry[]; inflec
       if (!isObj(rawDef) || !isText(rawDef.definition) || !rawDef.definition.trim()) continue;
       const { qualifier, text, inflectionTarget } = cleanHtmlFragment(rawDef.definition);
       if (!text) continue;
-      if (inflectionTarget && !inflectionOf) inflectionOf = inflectionTarget;
+      totalSenses++;
+      if (inflectionTarget) inflectionTargets.push(inflectionTarget);
 
       const examples: SenseExample[] = [];
       if (Array.isArray(rawDef.parsedExamples)) {
@@ -629,5 +646,7 @@ export function parseEnDefinitions(json: unknown): { entries: PosEntry[]; inflec
   }
 
   if (entries.length === 0) return null;
+  const inflectionOf =
+    totalSenses > 0 && inflectionTargets.length === totalSenses ? inflectionTargets[0]! : null;
   return { entries, inflectionOf };
 }

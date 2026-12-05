@@ -178,6 +178,70 @@ describe('parseViWiktionary', () => {
     ]);
   });
 
+  it('handles Unicode diacritics in standalone (Anh, Mỹ) and (Hoa Kỳ) without En-us filename hints', () => {
+    const html = `
+      <div class="mw-parser-output">
+        <div class="mw-heading mw-heading2"><h2>Tiếng Anh</h2></div>
+        <div class="mw-heading mw-heading3"><h3>Cách phát âm</h3></div>
+        <ul><li>(Anh, Mỹ) IPA: <span class="IPA">/tɛst/</span></li></ul>
+        <table class="audiotable"><tbody><tr>
+          <td class="audiolinkinfo">Hoa Kỳ</td>
+          <td class="audiofile"><audio data-mwtitle="LL-Q1860_(eng)-Speaker-test.wav">
+            <source src="//upload.wikimedia.org/wikipedia/commons/transcoded/1/12/LL-Q1860_%28eng%29-Speaker-test.wav/LL-Q1860_%28eng%29-Speaker-test.wav.mp3" type="audio/mpeg" />
+          </audio></td>
+        </tr></tbody></table>
+        <div class="mw-heading mw-heading3"><h3>Danh từ</h3></div>
+        <ol><li>Bài kiểm tra.</li></ol>
+      </div>
+    `;
+    const parsed = parseViWiktionary(html)!;
+    expect(parsed.ipa).toEqual([{ label: null, text: '/tɛst/' }]);
+    expect(parsed.audio).toEqual({
+      us: 'https://upload.wikimedia.org/wikipedia/commons/transcoded/1/12/LL-Q1860_%28eng%29-Speaker-test.wav/LL-Q1860_%28eng%29-Speaker-test.wav.mp3',
+    });
+  });
+
+  it('parses multi-etymology Từ nguyên 1 sections and Module:usex (.h-usage-example) examples without duplication', () => {
+    const html = `
+      <div class="mw-parser-output">
+        <div class="mw-heading mw-heading2"><h2>Tiếng Anh</h2></div>
+        <div class="mw-heading mw-heading3"><h3>Từ nguyên 1</h3></div>
+        <p>Từ tiếng Anh cổ.</p>
+        <div class="mw-heading mw-heading4"><h4>Cách phát âm</h4></div>
+        <ul><li>IPA: <span class="IPA">/liːd/</span></li></ul>
+        <div class="mw-heading mw-heading4"><h4>Động từ</h4></div>
+        <ol>
+          <li>Dẫn đầu.
+            <dl><dd><div class="h-usage-example"><i class="Latn mention e-example" lang="en">She <b>leads</b> the team.</i><dl><dd><span class="e-translation">Cô ấy dẫn dắt đội.</span></dd></dl></div></dd></dl>
+          </li>
+          <li>Chỉ huy.
+            <dl><dd><span class="h-usage-example"><i class="e-example">to lead a march</i> ― <span class="e-translation">dẫn đầu cuộc diễu hành</span></span></dd></dl>
+          </li>
+        </ol>
+        <div class="mw-heading mw-heading5"><h5>Thành ngữ</h5></div>
+        <ul><li><b>lead the way</b>: Mở đường.</li></ul>
+      </div>
+    `;
+    const parsed = parseViWiktionary(html)!;
+    expect(parsed.ipa).toEqual([{ label: null, text: '/liːd/' }]);
+    expect(parsed.entries).toEqual([
+      {
+        partOfSpeech: 'Động từ',
+        senses: [
+          {
+            text: 'Dẫn đầu.',
+            examples: [{ text: 'She leads the team.', translation: 'Cô ấy dẫn dắt đội.' }],
+          },
+          {
+            text: 'Chỉ huy.',
+            examples: [{ text: 'to lead a march', translation: 'dẫn đầu cuộc diễu hành' }],
+          },
+        ],
+        idioms: [{ phrase: 'lead the way', meaning: 'Mở đường.' }],
+      },
+    ]);
+  });
+
   it('detects inflectional stub pages via .form-of-definition-link and .use-with-mention', () => {
     expect(parseViWiktionary(VI_ANSWERED_HTML)?.inflectionOf).toBe('answer');
     expect(parseViWiktionary(VI_WALKED_HTML)?.inflectionOf).toBe('walk');
@@ -285,8 +349,8 @@ describe('parseEnDefinitions', () => {
     });
   });
 
-  it('detects form-of-definition-link on inflected English REST entries', () => {
-    const json = {
+  it('sets inflectionOf in parseEnDefinitions only when all senses are inflectional', () => {
+    const pureInflection = {
       en: [
         {
           partOfSpeech: 'Verb',
@@ -300,8 +364,28 @@ describe('parseEnDefinitions', () => {
         },
       ],
     };
-    const parsed = parseEnDefinitions(json);
-    expect(parsed?.inflectionOf).toBe('walk');
+    expect(parseEnDefinitions(pureInflection)?.inflectionOf).toBe('walk');
+
+    const lemmaWithObsoleteFormOf = {
+      en: [
+        {
+          partOfSpeech: 'Noun',
+          language: 'English',
+          definitions: [{ definition: 'Skillful creative activity.' }],
+        },
+        {
+          partOfSpeech: 'Verb',
+          language: 'English',
+          definitions: [
+            {
+              definition:
+                '<span class="form-of-definition use-with-mention">archaic second-person singular present of <span class="form-of-definition-link"><a href="/wiki/be#English" title="be">be</a></span></span>',
+            },
+          ],
+        },
+      ],
+    };
+    expect(parseEnDefinitions(lemmaWithObsoleteFormOf)?.inflectionOf).toBeNull();
   });
 
   it('returns null when there is no non-empty English entry', () => {

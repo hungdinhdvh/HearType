@@ -123,8 +123,11 @@ function mergeAudio(primary: WordAudio, secondary: WordAudio): WordAudio {
   };
 }
 
-const needsPronSupplement = (ipa: IpaItem[], audio: WordAudio): boolean =>
-  ipa.length === 0 || !audio.uk || !audio.us || !ipa.some((i) => i.label === 'uk') || !ipa.some((i) => i.label === 'us');
+const needsPronSupplement = (ipa: IpaItem[], audio: WordAudio, includeAudio: boolean): boolean =>
+  ipa.length === 0 ||
+  !ipa.some((i) => i.label === 'uk') ||
+  !ipa.some((i) => i.label === 'us') ||
+  (includeAudio && (!audio.uk || !audio.us));
 
 interface ResolvedPage {
   word: string;
@@ -179,12 +182,21 @@ async function fetchEnPronunciation(
   return html ? parseEnPronunciation(html) : null;
 }
 
-async function fetchEnPage(fetchFn: LookupDeps['fetch'], candidate: string): Promise<ResolvedPage | null> {
+async function fetchEnPage(
+  fetchFn: LookupDeps['fetch'],
+  candidate: string,
+  onPartialFailure: () => void,
+): Promise<ResolvedPage | null> {
   const defJson = await fetchJsonOrNullOn404(fetchFn, enDefUrl(candidate));
   if (!defJson) return null;
   const defs = parseEnDefinitions(defJson);
   if (!defs) return null;
-  const pron = await fetchEnPronunciation(fetchFn, candidate);
+  let pron: { ipa: IpaItem[]; audio: WordAudio } | null = null;
+  try {
+    pron = await fetchEnPronunciation(fetchFn, candidate);
+  } catch {
+    onPartialFailure();
+  }
   return {
     word: candidate,
     sourceLang: 'en',
@@ -202,42 +214,61 @@ async function fetchEnPage(fetchFn: LookupDeps['fetch'], candidate: string): Pro
  * supplemental fetch failed.
  */
 export async function lookupWord(token: string, deps: LookupDeps): Promise<WordInfo | 'not-found'> {
+  const trimmed = trimToken(token);
   const primaryKey = lookupKey(token);
   const candidates = lookupCandidates(token);
   if (!primaryKey || candidates.length === 0) return 'not-found';
 
-  const cacheKey = `${deps.lang}:${primaryKey}`;
-  const cached = await deps.cache.get(cacheKey);
-  if (cached !== undefined) return cached;
+  const exactCacheKey = `${deps.lang}:${trimmed === 'I' ? 'I' : trimmed}`;
+  const lowerCacheKey = `${deps.lang}:${primaryKey}`;
+
+  const exactCached = await deps.cache.get(exactCacheKey);
+  if (exactCached !== undefined) return exactCached;
+  if (exactCacheKey !== lowerCacheKey) {
+    const lowerCached = await deps.cache.get(lowerCacheKey);
+    // A lowercase WordInfo hit ("Hard" -> cached "hard") applies, whereas lowercase "not-found" ("monday") must not block "Monday".
+    if (lowerCached !== undefined && lowerCached !== 'not-found') return lowerCached;
+  }
 
   let partialFailure = false;
+  const markPartialFailure = () => {
+    partialFailure = true;
+  };
 
-  const supplementFromEn = async (page: ResolvedPage): Promise<void> => {
-    if (page.sourceLang !== 'vi' || !needsPronSupplement(page.ipa, page.audio)) return;
+  const supplementFromEn = async (page: ResolvedPage, includeAudio: boolean): Promise<void> => {
+    if (page.sourceLang !== 'vi') return;
+    const need = includeAudio ? needsPronSupplement(page.ipa, page.audio, true) : page.ipa.length === 0;
+    if (!need) return;
     try {
       const pron = await fetchEnPronunciation(deps.fetch, page.word);
       if (pron) {
         page.ipa = mergeIpa(page.ipa, pron.ipa);
-        page.audio = mergeAudio(page.audio, pron.audio);
+        if (includeAudio) page.audio = mergeAudio(page.audio, pron.audio);
       }
     } catch {
       partialFailure = true;
     }
   };
 
-  const resolveSingle = async (candidate: string): Promise<ResolvedPage | null> => {
+  const findAcrossCandidates = async (list: string[], includeAudio: boolean): Promise<ResolvedPage | null> => {
     if (deps.lang === 'vi') {
-      const viPage = await fetchViPage(deps.fetch, candidate);
-      if (viPage) {
-        await supplementFromEn(viPage);
-        return viPage;
+      for (const c of list) {
+        const viPage = await fetchViPage(deps.fetch, c);
+        if (viPage) {
+          await supplementFromEn(viPage, includeAudio);
+          return viPage;
+        }
       }
     }
-    return fetchEnPage(deps.fetch, candidate);
+    for (const c of list) {
+      const enPage = await fetchEnPage(deps.fetch, c, markPartialFailure);
+      if (enPage) return enPage;
+    }
+    return null;
   };
 
   const resolveLemma = async (lemma: string): Promise<BaseWordInfo | undefined> => {
-    const page = await resolveSingle(lemma);
+    const page = await findAcrossCandidates(lookupCandidates(lemma), false);
     if (!page || page.entries.length === 0) return undefined;
     return {
       word: page.word,
@@ -247,29 +278,28 @@ export async function lookupWord(token: string, deps: LookupDeps): Promise<WordI
     };
   };
 
-  for (const candidate of candidates) {
-    const page = await resolveSingle(candidate);
-    if (!page) continue;
-
+  const surfacePage = await findAcrossCandidates(candidates, true);
+  if (surfacePage) {
     let base: BaseWordInfo | undefined;
-    if (page.inflectionOf && page.inflectionOf.toLowerCase() !== page.word.toLowerCase()) {
+    if (surfacePage.inflectionOf && surfacePage.inflectionOf.toLowerCase() !== surfacePage.word.toLowerCase()) {
       try {
-        base = await resolveLemma(page.inflectionOf);
+        base = await resolveLemma(surfacePage.inflectionOf);
       } catch {
         partialFailure = true;
       }
     }
 
     const result: WordInfo = {
-      word: page.word,
-      sourceLang: page.sourceLang,
-      sourceUrl: page.sourceUrl,
-      ipa: page.ipa,
-      audio: page.audio,
-      entries: page.entries,
+      word: surfacePage.word,
+      sourceLang: surfacePage.sourceLang,
+      sourceUrl: surfacePage.sourceUrl,
+      ipa: surfacePage.ipa,
+      audio: surfacePage.audio,
+      entries: surfacePage.entries,
       ...(base ? { base } : {}),
     };
-    if (!partialFailure) await deps.cache.put(cacheKey, result);
+    const storeKey = surfacePage.word === primaryKey ? lowerCacheKey : exactCacheKey;
+    if (!partialFailure) await deps.cache.put(storeKey, result);
     return result;
   }
 
@@ -285,10 +315,10 @@ export async function lookupWord(token: string, deps: LookupDeps): Promise<WordI
       entries: [],
       base,
     };
-    if (!partialFailure) await deps.cache.put(cacheKey, result);
+    if (!partialFailure) await deps.cache.put(lowerCacheKey, result);
     return result;
   }
 
-  if (!partialFailure) await deps.cache.put(cacheKey, 'not-found');
+  if (!partialFailure) await deps.cache.put(exactCacheKey, 'not-found');
   return 'not-found';
 }
