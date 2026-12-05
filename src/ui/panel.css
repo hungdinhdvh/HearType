@@ -455,6 +455,27 @@ input[type='range']:focus-visible {
   color: var(--dp-text-2);
 }
 
+/* ---------- Sentence translation (Vietnamese UI) ---------- */
+
+.dp-translation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 8px;
+}
+
+.dp-translation-text {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 16px;
+}
+
+.dp-translation-note,
+.dp-translation-status {
+  color: var(--dp-text-2);
+}
+
 /* ---------- Buttons: primary, secondary, icon ---------- */
 
 .dp-btn {
