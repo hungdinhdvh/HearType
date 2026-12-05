@@ -1,0 +1,180 @@
+import { fireEvent, waitFor } from '@testing-library/preact';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ContentScriptContext } from 'wxt/utils/content-script-context';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import type { PlayerPort } from '../player/video-port';
+import { loadProgress, saveProgress } from '../storage/progress';
+import { updateSettings } from '../storage/settings';
+import type { MainBridge } from '../youtube/bridge-client';
+import type { CapturedTimedtext, PlayerInfo } from '../youtube/bridge-protocol';
+import { DictationApp } from './dictation-app';
+
+const VIDEO = 'https://www.youtube.com/watch?v=vid';
+const TT = 'https://www.youtube.com/api/timedtext?v=vid&lang=en&fmt=json3';
+const JSON3 = {
+  events: [
+    { tStartMs: 1000, dDurationMs: 2000, segs: [{ utf8: 'One two three.' }] },
+    { tStartMs: 4000, dDurationMs: 2000, segs: [{ utf8: 'Four five six.' }] },
+    { tStartMs: 7000, dDurationMs: 2000, segs: [{ utf8: 'Seven eight nine.' }] },
+  ],
+};
+const INFO: PlayerInfo = {
+  videoId: 'vid',
+  title: 'A talk',
+  captionTracks: [{ baseUrl: 'u', languageCode: 'en', vssId: '.en', name: { simpleText: 'English' } }],
+  audioTrackIds: [],
+};
+
+function fakeBridge(info: PlayerInfo | null = INFO, captured: CapturedTimedtext[] = [{ url: TT, body: JSON.stringify(JSON3) }]) {
+  return {
+    getPlayerInfo: vi.fn(async () => info),
+    getCaptured: vi.fn(async () => captured),
+    enableCaptions: vi.fn(async () => false),
+    restoreCaptions: vi.fn(async () => {}),
+    setRate: vi.fn(async () => {}),
+    onTimedtext: vi.fn(() => () => {}),
+    dispose: vi.fn(),
+  } satisfies MainBridge;
+}
+
+function fakePort() {
+  return {
+    currentTimeMs: () => 0,
+    seekMs: vi.fn<(ms: number) => void>(),
+    play: vi.fn<() => void>(),
+    pause: vi.fn<() => void>(),
+    isAdShowing: () => false,
+    onFrame: () => () => {},
+  } satisfies PlayerPort;
+}
+
+const PAGE = `
+  <ytd-watch-flexy is-two-columns_>
+    <div id="movie_player"></div>
+    <div id="below"><ytd-watch-metadata><div id="top-row"></div></ytd-watch-metadata></div>
+    <div id="secondary"><div id="secondary-inner"></div></div>
+  </ytd-watch-flexy>`;
+
+const panelHost = () => document.querySelector('dictation-practice-panel');
+const panelRoot = () => panelHost()?.shadowRoot ?? null;
+const panelText = () => panelRoot()?.textContent ?? '';
+
+let ctx: ContentScriptContext;
+let app: DictationApp;
+
+beforeEach(() => {
+  fakeBrowser.reset();
+  document.body.innerHTML = PAGE;
+  ctx = new ContentScriptContext('youtube');
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await app?.stop();
+  ctx.abort();
+});
+
+async function startApp(bridge = fakeBridge(), port = fakePort()) {
+  app = new DictationApp({ ctx, bridge, port, now: () => 1234 });
+  await app.onNavigate(VIDEO);
+  await app.start({ autostart: false });
+  return { bridge, port };
+}
+
+describe('DictationApp', () => {
+  it('mounts the start button under the video', async () => {
+    app = new DictationApp({ ctx, bridge: fakeBridge(), port: fakePort(), now: () => 0 });
+    await app.mountStartButton();
+    await waitFor(() => expect(document.querySelector('#top-row dictation-practice-start')).not.toBeNull());
+  });
+
+  it('opens the panel in the right column, paused at the first sentence', async () => {
+    const { port, bridge } = await startApp();
+    expect(document.querySelector('#secondary > dictation-practice-panel')).not.toBeNull();
+    expect(panelText()).toContain('Sentence 1 / 3');
+    expect(document.documentElement.hasAttribute('data-dp-active')).toBe(true);
+    expect(port.seekMs).toHaveBeenCalledWith(900);
+    expect(port.pause).toHaveBeenCalled();
+    expect(port.play).not.toHaveBeenCalled();
+    expect(bridge.setRate).toHaveBeenCalledWith(1);
+  });
+
+  it('uses the saved layout', async () => {
+    await updateSettings({ layout: 'below' });
+    await startApp();
+    expect(document.querySelector('#below > dictation-practice-panel')).not.toBeNull();
+  });
+
+  it('saves progress after a check', async () => {
+    await startApp();
+    const input = panelRoot()!.querySelector('textarea')!;
+    fireEvent.input(input, { target: { value: 'one two three' } });
+    fireEvent.click([...panelRoot()!.querySelectorAll('button')].find((b) => b.textContent === 'Check')!);
+    await waitFor(async () => expect((await loadProgress('vid'))?.sentences[1000]?.status).toBe('done'));
+    const saved = await loadProgress('vid');
+    expect(saved).toMatchObject({ videoId: 'vid', title: 'A talk', sentenceCount: 3, updatedAt: 1234 });
+  });
+
+  it('keeps working when saving fails (Review Focus #5)', async () => {
+    await startApp();
+    vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValue(new Error('QUOTA_BYTES'));
+    fireEvent.input(panelRoot()!.querySelector('textarea')!, { target: { value: 'one two three' } });
+    fireEvent.click([...panelRoot()!.querySelectorAll('button')].find((b) => b.textContent === 'Check')!);
+    await waitFor(() => expect(panelText()).toContain("Couldn't save your progress"));
+    expect(panelText()).toContain('One two three.');
+  });
+
+  it('asks to resume saved progress', async () => {
+    await saveProgress({
+      videoId: 'vid',
+      title: 'A talk',
+      track: { languageCode: 'en', kind: 'manual', vssId: '.en' },
+      sentenceCount: 3,
+      currentSentenceId: 4000,
+      sentences: { 1000: { status: 'done', firstCheckCorrect: 3, firstCheckTotal: 3 } },
+      segmentationEdits: [],
+      updatedAt: 1,
+    });
+    await startApp();
+    expect(panelText()).toContain('Continue from sentence 2?');
+  });
+
+  it('shows a notice when the video has no English captions', async () => {
+    await startApp(fakeBridge({ ...INFO, captionTracks: [{ baseUrl: 'u', languageCode: 'fr', vssId: '.fr' }] }));
+    await waitFor(() => expect(panelText()).toContain('This video has no English captions'));
+    expect(panelRoot()!.querySelector('textarea')).toBeNull();
+  });
+
+  it('shows a notice when captions cannot be loaded', async () => {
+    await startApp(fakeBridge(INFO, []));
+    await waitFor(() => expect(panelText()).toContain("Couldn't load captions"));
+  }, 15000);
+
+  it('drops a load that is still running when the video changes (Review Focus #4)', async () => {
+    let release!: (v: CapturedTimedtext[]) => void;
+    const bridge = fakeBridge();
+    bridge.getCaptured.mockImplementation(() => new Promise((r) => (release = r)));
+    app = new DictationApp({ ctx, bridge, port: fakePort(), now: () => 0 });
+    await app.onNavigate(VIDEO);
+    const starting = app.start({ autostart: false });
+    await waitFor(() => expect(bridge.getCaptured).toHaveBeenCalled());
+    await app.onNavigate('https://www.youtube.com/watch?v=other');
+    release([{ url: TT, body: JSON.stringify(JSON3) }]);
+    await starting;
+    expect(panelHost()).toBeNull();
+    expect(document.documentElement.hasAttribute('data-dp-active')).toBe(false);
+  });
+
+  it('restores the page and captions on stop', async () => {
+    const { bridge } = await startApp();
+    await app.stop();
+    expect(bridge.restoreCaptions).toHaveBeenCalled();
+    expect(panelHost()).toBeNull();
+    expect(document.documentElement.hasAttribute('data-dp-active')).toBe(false);
+  });
+
+  it('moves the panel below the video in theater mode', async () => {
+    await startApp();
+    document.querySelector('ytd-watch-flexy')!.setAttribute('theater', '');
+    await waitFor(() => expect(document.querySelector('#below > dictation-practice-panel')).not.toBeNull());
+  });
+});

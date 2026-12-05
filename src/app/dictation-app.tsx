@@ -1,0 +1,415 @@
+import { createShadowRootUi, type ContentScriptContext, type ShadowRootContentScriptUi } from '#imports';
+import { render } from 'preact';
+import { parseJson3 } from '../captions/json3';
+import { segment } from '../captions/segment';
+import { selectTrack, toCaptionTrack } from '../captions/select-track';
+import { loadCaptions } from '../captions/source';
+import type { CaptionTrack } from '../captions/types';
+import { createT, resolveLang, type T } from '../i18n';
+import { LEAD_IN_MS, SentencePlayer } from '../player/sentence-player';
+import type { PlayerPort } from '../player/video-port';
+import { installHotkeys, type HotkeyCommand } from '../session/hotkeys';
+import { reconcileProgress } from '../session/reconcile';
+import { createSession, currentSentence, reduce, toVideoProgress } from '../session/reducer';
+import type { SessionAction, SessionState } from '../session/types';
+import { getCachedCaptions, putCachedCaptions } from '../storage/caption-cache';
+import { loadProgress, saveProgress } from '../storage/progress';
+import type { Layout, PlaybackRate, Settings } from '../storage/schema';
+import { getSettings, updateSettings } from '../storage/settings';
+import { DictationPanel, type NoticeKey } from '../ui/DictationPanel';
+import { StartButton } from '../ui/StartButton';
+import type { MainBridge } from '../youtube/bridge-client';
+import type { PlayerInfo } from '../youtube/bridge-protocol';
+import { getVideoIdFromUrl, hasAutostartParam, isDarkTheme, readPageState, SEL, waitForElement } from '../youtube/dom';
+import { resolveLayout } from '../youtube/layout';
+import { setPageMode } from '../youtube/page-style';
+
+export interface DictationAppDeps {
+  ctx: ContentScriptContext;
+  bridge: MainBridge;
+  port: PlayerPort;
+  now(): number;
+}
+
+/** How long to wait for the watch page and the player to be ready (autostart opens a fresh tab). */
+const READY_TIMEOUT_MS = 10000;
+const PLAYER_POLL_MS = 250;
+
+/** One practice run on one video, from "Dictation" to exit or navigation. */
+interface Practice {
+  videoId: string;
+  abort: AbortController;
+  settings: Settings;
+  t: T;
+  layout: Layout | 'hidden';
+  notices: NoticeKey[];
+  ui: ShadowRootContentScriptUi<HTMLElement> | null;
+  track: CaptionTrack | null;
+  title: string;
+  state: SessionState | null;
+  resume: { sentenceNumber: number } | null;
+  hotkeys: (() => void) | null;
+  cleanups: (() => void)[];
+}
+
+const sleep = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+
+export class DictationApp {
+  private videoId: string | null = null;
+  private startUi: ShadowRootContentScriptUi<HTMLElement> | null = null;
+  private startT: T = createT('en');
+  private practice: Practice | null = null;
+  private readonly player: SentencePlayer;
+
+  constructor(private readonly deps: DictationAppDeps) {
+    this.player = new SentencePlayer(deps.port);
+  }
+
+  // ---------- start button ----------
+
+  async mountStartButton(): Promise<void> {
+    if (this.startUi) return;
+    const settings = await getSettings().catch(() => null);
+    this.startT = createT(resolveLang(settings?.uiLanguage ?? 'auto', navigator.language));
+    if (this.startUi) return;
+    this.startUi = await createShadowRootUi<HTMLElement>(this.deps.ctx, {
+      name: 'dictation-practice-start',
+      position: 'inline',
+      anchor: SEL.startAnchor,
+      append: 'last',
+      onMount: (container) => {
+        this.renderStart(container);
+        return container;
+      },
+      onRemove: (container) => {
+        if (container) render(null, container);
+      },
+    });
+    this.startUi.autoMount();
+  }
+
+  private renderStart(container: HTMLElement | undefined = this.startUi?.mounted): void {
+    if (!container) return;
+    render(
+      <StartButton
+        t={this.startT}
+        active={this.practice !== null}
+        onToggle={() => void (this.practice ? this.stop() : this.start({ autostart: false }))}
+      />,
+      container,
+    );
+  }
+
+  // ---------- navigation ----------
+
+  async onNavigate(href: string): Promise<void> {
+    const id = getVideoIdFromUrl(href);
+    if (id !== this.videoId) {
+      await this.stop();
+      this.videoId = id;
+    }
+    if (!id) return;
+    await this.mountStartButton();
+    if (hasAutostartParam(href)) await this.start({ autostart: true });
+  }
+
+  // ---------- start / stop ----------
+
+  async start(opts: { autostart: boolean }): Promise<void> {
+    const videoId = this.videoId;
+    if (this.practice || !videoId) return;
+    const settings = await getSettings().catch(() => null);
+    if (this.practice || this.videoId !== videoId) return;
+
+    const s = settings ?? { layout: 'side' as const, playbackRate: 1 as const, uiLanguage: 'auto' as const };
+    const p: Practice = {
+      videoId,
+      abort: new AbortController(),
+      settings: s,
+      t: createT(resolveLang(s.uiLanguage, navigator.language)),
+      layout: 'side',
+      notices: ['loading'],
+      ui: null,
+      track: null,
+      title: '',
+      state: null,
+      resume: null,
+      hotkeys: null,
+      cleanups: [],
+    };
+    this.practice = p;
+    const signal = p.abort.signal;
+    const alive = () => this.practice === p && !signal.aborted;
+
+    this.renderStart();
+    p.layout = this.resolve(p);
+    setPageMode(document, { active: true, layout: p.layout });
+    this.watchPage(p);
+    await this.mountPanel(p);
+    if (!alive()) return;
+
+    try {
+      const info = await this.waitForPlayerInfo(videoId, signal);
+      if (!alive()) return;
+      if (!info) return this.fail(p, 'captionLoadFailed');
+      p.title = info.title;
+
+      const { track, warning } = selectTrack(info.captionTracks.map(toCaptionTrack), info.audioTrackIds);
+      if (!track) return this.fail(p, 'noEnglishCaptions');
+      p.track = track;
+      if (warning) p.notices.push(warning);
+      this.renderPanel(p);
+
+      const json3 = await loadCaptions(
+        videoId,
+        track,
+        {
+          bridge: this.deps.bridge,
+          fetch: (input, init) => window.fetch(input, init),
+          cache: { get: getCachedCaptions, put: putCachedCaptions },
+        },
+        signal,
+      );
+      if (!alive()) return;
+      const base = segment(parseJson3(json3));
+      if (!base.length) return this.fail(p, 'noSentences');
+
+      let saved = await loadProgress(videoId).catch(() => null);
+      if (!alive()) return;
+      if (saved) {
+        const r = reconcileProgress(saved, base, track);
+        saved = r.progress;
+        if (r.trackChanged) p.notices.push('tracksChanged');
+      }
+
+      p.state = createSession(
+        base,
+        track.kind,
+        saved ? { progress: saved.sentences, edits: saved.segmentationEdits, currentSentenceId: saved.currentSentenceId } : undefined,
+      );
+      p.resume = saved && !opts.autostart ? { sentenceNumber: p.state.index + 1 } : null;
+      p.notices = p.notices.filter((n) => n !== 'loading');
+      this.renderPanel(p);
+      this.ensureHotkeys(p);
+      void this.deps.bridge.setRate(s.playbackRate).catch(() => {});
+      this.cueCurrentSentence(p);
+    } catch (err) {
+      if (!alive() || (err as { name?: string } | null)?.name === 'AbortError') return;
+      this.fail(p, 'captionLoadFailed');
+    }
+  }
+
+  async stop(): Promise<void> {
+    const p = this.practice;
+    if (!p) return;
+    this.practice = null;
+    p.abort.abort();
+    this.player.cancel();
+    p.hotkeys?.();
+    p.cleanups.forEach((f) => f());
+    p.ui?.remove();
+    p.ui = null;
+    setPageMode(document, { active: false, layout: 'side' });
+    this.renderStart();
+    await Promise.allSettled([this.persist(p), this.deps.bridge.restoreCaptions()]);
+  }
+
+  // ---------- panel ----------
+
+  private resolve(p: Practice): Layout | 'hidden' {
+    return resolveLayout(p.settings.layout, readPageState(document));
+  }
+
+  private anchorFor(layout: Layout | 'hidden'): string {
+    return layout === 'below' ? SEL.below : SEL.secondary;
+  }
+
+  private async mountPanel(p: Practice): Promise<void> {
+    if (p.layout === 'hidden' || p.ui) return;
+    const anchor = await waitForElement(document, this.anchorFor(p.layout), READY_TIMEOUT_MS, p.abort.signal);
+    if (!anchor || this.practice !== p) return;
+    const ui = await createShadowRootUi<HTMLElement>(this.deps.ctx, {
+      name: 'dictation-practice-panel',
+      position: 'inline',
+      anchor: () => document.querySelector(this.anchorFor(p.layout)),
+      append: 'first',
+      onMount: (container) => {
+        this.renderPanel(p, container);
+        return container;
+      },
+      onRemove: (container) => {
+        if (container) render(null, container);
+      },
+    });
+    if (this.practice !== p) return ui.remove();
+    p.ui = ui;
+    this.tryMount(p);
+    this.ensureHotkeys(p);
+  }
+
+  private tryMount(p: Practice): void {
+    try {
+      p.ui?.mount();
+    } catch {
+      // anchor gone (page re-rendering); the next page change re-mounts
+    }
+  }
+
+  private relayout(p: Practice): void {
+    const layout = this.resolve(p);
+    if (layout === p.layout) return;
+    p.layout = layout;
+    setPageMode(document, { active: true, layout });
+    if (!p.ui) {
+      void this.mountPanel(p);
+      return;
+    }
+    p.ui.remove();
+    if (layout !== 'hidden') this.tryMount(p);
+  }
+
+  private watchPage(p: Practice): void {
+    const observer = new MutationObserver(() => {
+      if (this.practice !== p) return;
+      this.relayout(p);
+      this.renderPanel(p);
+    });
+    observer.observe(document.documentElement, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['theater', 'is-two-columns_', 'dark'],
+    });
+    const onFullscreen = () => this.practice === p && this.relayout(p);
+    document.addEventListener('fullscreenchange', onFullscreen);
+    p.cleanups.push(
+      () => observer.disconnect(),
+      () => document.removeEventListener('fullscreenchange', onFullscreen),
+    );
+  }
+
+  private renderPanel(p: Practice, container: HTMLElement | undefined = p.ui?.mounted): void {
+    if (!container || this.practice !== p) return;
+    render(
+      <DictationPanel
+        layout={p.layout === 'below' ? 'below' : 'side'}
+        dark={isDarkTheme(document)}
+        t={p.t}
+        state={p.state}
+        trackKind={p.track?.kind ?? 'manual'}
+        notices={p.notices}
+        rate={p.settings.playbackRate}
+        resume={p.resume}
+        dispatch={(a) => this.dispatch(p, a)}
+        onReplay={() => this.replay(p)}
+        onRate={(r) => void this.setRate(p, r)}
+        onSwapLayout={() => void this.swapLayout(p)}
+        onExit={() => void this.stop()}
+        onResume={(choice) => this.onResume(p, choice)}
+      />,
+      container,
+    );
+  }
+
+  private fail(p: Practice, notice: NoticeKey): void {
+    p.notices = [...p.notices.filter((n) => n !== 'loading'), notice];
+    this.renderPanel(p);
+  }
+
+  // ---------- session ----------
+
+  private dispatch(p: Practice, action: SessionAction): void {
+    if (!p.state || p.resume || this.practice !== p) return;
+    const { state, effects } = reduce(p.state, action);
+    p.state = state;
+    this.renderPanel(p);
+    for (const e of effects) {
+      if (e.type === 'play') this.player.play(e.sentence);
+      else void this.persist(p);
+    }
+  }
+
+  private replay(p: Practice): void {
+    if (p.state && !p.resume) this.player.play(currentSentence(p.state));
+  }
+
+  private onCommand(p: Practice, c: HotkeyCommand): void {
+    if (c === 'replay') this.replay(p);
+    else this.dispatch(p, { type: c === 'next' ? 'skip' : c === 'prev' ? 'prev' : 'enter' });
+  }
+
+  private ensureHotkeys(p: Practice): void {
+    if (p.hotkeys || !p.ui || !p.state) return;
+    p.hotkeys = installHotkeys(window, p.ui.shadowHost, (c) => this.onCommand(p, c));
+  }
+
+  private onResume(p: Practice, choice: 'continue' | 'restart'): void {
+    if (!p.state) return;
+    if (choice === 'restart') {
+      p.state = createSession(p.state.baseSentences, p.state.kind);
+      void this.persist(p);
+    }
+    p.resume = null;
+    this.renderPanel(p);
+    this.cueCurrentSentence(p);
+  }
+
+  /** Paused at the start of the current sentence: the learner starts playback (spec 5.1 step 5). */
+  private cueCurrentSentence(p: Practice): void {
+    if (!p.state) return;
+    this.player.cancel();
+    this.deps.port.seekMs(Math.max(0, currentSentence(p.state).startMs - LEAD_IN_MS));
+    this.deps.port.pause();
+  }
+
+  private async persist(p: Practice): Promise<void> {
+    if (!p.state || !p.track) return;
+    const progress = toVideoProgress(p.state, { videoId: p.videoId, title: p.title, track: p.track }, this.deps.now());
+    try {
+      await saveProgress(progress);
+      if (p.notices.includes('saveFailed')) {
+        p.notices = p.notices.filter((n) => n !== 'saveFailed');
+        this.renderPanel(p);
+      }
+    } catch {
+      if (!p.notices.includes('saveFailed')) {
+        p.notices = [...p.notices, 'saveFailed'];
+        this.renderPanel(p);
+      }
+    }
+  }
+
+  // ---------- settings ----------
+
+  private async setRate(p: Practice, rate: PlaybackRate): Promise<void> {
+    p.settings = { ...p.settings, playbackRate: rate };
+    this.renderPanel(p);
+    await Promise.allSettled([updateSettings({ playbackRate: rate }), this.deps.bridge.setRate(rate)]);
+  }
+
+  private async swapLayout(p: Practice): Promise<void> {
+    const layout: Layout = p.settings.layout === 'side' ? 'below' : 'side';
+    p.settings = { ...p.settings, layout };
+    this.relayout(p);
+    await updateSettings({ layout }).catch(() => {});
+  }
+
+  // ---------- player ----------
+
+  private async waitForPlayerInfo(videoId: string, signal: AbortSignal): Promise<PlayerInfo | null> {
+    const deadline = Date.now() + READY_TIMEOUT_MS;
+    while (!signal.aborted) {
+      const info = await this.deps.bridge.getPlayerInfo().catch(() => null);
+      if (info?.videoId === videoId) return info;
+      if (Date.now() >= deadline) return null;
+      await sleep(PLAYER_POLL_MS, signal);
+    }
+    return null;
+  }
+}

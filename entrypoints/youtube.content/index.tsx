@@ -1,13 +1,21 @@
 import { defineContentScript } from '#imports';
+import { DictationApp } from '../../src/app/dictation-app';
+import { createVideoPort } from '../../src/player/video-port';
 import { connectMainBridge } from '../../src/youtube/bridge-client';
 
-// Temporary until Task 14: with localStorage.dpDebug = '1', log captured timedtext responses.
+/** ISOLATED world: "Dictation" button, panel UI in shadow roots, and the practice session. */
 export default defineContentScript({
   matches: ['*://www.youtube.com/*'],
-  main() {
-    if (localStorage.getItem('dpDebug') !== '1') return;
+  cssInjectionMode: 'ui',
+  async main(ctx) {
     const bridge = connectMainBridge(window);
-    bridge.onTimedtext((c) => console.debug('[dp] timedtext', c.url.length, c.body.length));
-    void bridge.getCaptured().then((list) => console.debug('[dp] buffered', list.length));
+    const app = new DictationApp({ ctx, bridge, port: createVideoPort(document, window), now: () => Date.now() });
+
+    ctx.addEventListener(document, 'yt-navigate-finish', () => void app.onNavigate(location.href));
+    ctx.onInvalidated(() => {
+      void app.stop();
+      bridge.dispose();
+    });
+    await app.onNavigate(location.href);
   },
 });
