@@ -74,6 +74,25 @@ describe('parseJson3Body', () => {
 });
 
 describe('loadCaptions', () => {
+  it('waits for an ad to end before asking the player to load the track (spike finding 3)', async () => {
+    const { bridge, emit } = fakeBridge();
+    let adOver!: () => void;
+    const waitForAdEnd = vi.fn(() => new Promise<void>((r) => (adOver = r)));
+    const d = deps({ bridge, waitForAdEnd });
+    const p = loadCaptions('vid', ASR, d);
+    await vi.waitFor(() => expect(waitForAdEnd).toHaveBeenCalled());
+    expect(bridge.enableCaptions).not.toHaveBeenCalled();
+    adOver();
+    await vi.waitFor(() => expect(bridge.enableCaptions).toHaveBeenCalled());
+    emit({ url: URL_ASR, body: BODY });
+    await expect(p).resolves.toEqual(JSON3);
+  });
+  it('does not wait for ads when the captions are already buffered', async () => {
+    const { bridge } = fakeBridge([{ url: URL_ASR, body: BODY }]);
+    const waitForAdEnd = vi.fn(() => new Promise<void>(() => {}));
+    await expect(loadCaptions('vid', ASR, deps({ bridge, waitForAdEnd }))).resolves.toEqual(JSON3);
+    expect(waitForAdEnd).not.toHaveBeenCalled();
+  });
   it('uses the cache first', async () => {
     const { bridge } = fakeBridge();
     const d = deps({ bridge, cache: { get: vi.fn(async () => JSON3), put: vi.fn() } });

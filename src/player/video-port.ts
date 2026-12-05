@@ -43,3 +43,23 @@ export function createVideoPort(doc: Document, win: Window): PlayerPort {
     },
   };
 }
+
+export const AD_POLL_MS = 250;
+
+/** Resolves once no ad is showing, or on abort. Polls with timers, which keep running in background tabs. */
+export function waitWhileAd(port: PlayerPort, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', done);
+      resolve();
+    };
+    const check = () => {
+      if (signal?.aborted || !port.isAdShowing()) done();
+      else timer = setTimeout(check, AD_POLL_MS);
+    };
+    signal?.addEventListener('abort', done);
+    check();
+  });
+}

@@ -6,8 +6,8 @@ import { selectTrack, toCaptionTrack } from '../captions/select-track';
 import { loadCaptions } from '../captions/source';
 import type { CaptionTrack } from '../captions/types';
 import { createT, resolveLang, type T } from '../i18n';
-import { LEAD_IN_MS, SentencePlayer } from '../player/sentence-player';
-import type { PlayerPort } from '../player/video-port';
+import { SentencePlayer } from '../player/sentence-player';
+import { waitWhileAd, type PlayerPort } from '../player/video-port';
 import { installHotkeys, type HotkeyCommand } from '../session/hotkeys';
 import { reconcileProgress } from '../session/reconcile';
 import { createSession, currentSentence, reduce, toVideoProgress } from '../session/reducer';
@@ -174,6 +174,7 @@ export class DictationApp {
           bridge: this.deps.bridge,
           fetch: (input, init) => window.fetch(input, init),
           cache: { get: getCachedCaptions, put: putCachedCaptions },
+          waitForAdEnd: (sig) => waitWhileAd(this.deps.port, sig),
         },
         signal,
       );
@@ -360,12 +361,9 @@ export class DictationApp {
     this.cueCurrentSentence(p);
   }
 
-  /** Paused at the start of the current sentence: the learner starts playback (spec 5.1 step 5). */
+  /** Paused at the start of the current sentence (after any ad): the learner starts playback (spec 5.1 step 5). */
   private cueCurrentSentence(p: Practice): void {
-    if (!p.state) return;
-    this.player.cancel();
-    this.deps.port.seekMs(Math.max(0, currentSentence(p.state).startMs - LEAD_IN_MS));
-    this.deps.port.pause();
+    if (p.state) this.player.cue(currentSentence(p.state));
   }
 
   private async persist(p: Practice): Promise<void> {

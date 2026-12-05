@@ -2,7 +2,7 @@ import { fireEvent, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import type { PlayerPort } from '../player/video-port';
+import { AD_POLL_MS, type PlayerPort } from '../player/video-port';
 import { loadProgress, saveProgress } from '../storage/progress';
 import { updateSettings } from '../storage/settings';
 import type { MainBridge } from '../youtube/bridge-client';
@@ -43,8 +43,8 @@ function fakePort() {
     seekMs: vi.fn<(ms: number) => void>(),
     play: vi.fn<() => void>(),
     pause: vi.fn<() => void>(),
-    isAdShowing: () => false,
-    onFrame: () => () => {},
+    isAdShowing: (): boolean => false,
+    onFrame: (_cb: () => void) => () => {},
   } satisfies PlayerPort;
 }
 
@@ -96,6 +96,38 @@ describe('DictationApp', () => {
     expect(port.pause).toHaveBeenCalled();
     expect(port.play).not.toHaveBeenCalled();
     expect(bridge.setRate).toHaveBeenCalledWith(1);
+  });
+
+  it('waits for a pre-roll ad to end before cueing the first sentence (spec 5.6)', async () => {
+    let ad = true;
+    const frames = new Set<() => void>();
+    const port = {
+      ...fakePort(),
+      isAdShowing: () => ad,
+      onFrame: (cb: () => void) => {
+        frames.add(cb);
+        return () => void frames.delete(cb);
+      },
+    };
+    await startApp(fakeBridge(), port);
+    expect(panelText()).toContain('Sentence 1 / 3');
+    expect(port.seekMs).not.toHaveBeenCalled();
+    expect(port.pause).not.toHaveBeenCalled();
+    ad = false;
+    [...frames].forEach((cb) => cb());
+    expect(port.seekMs).toHaveBeenCalledWith(900);
+    expect(port.pause).toHaveBeenCalled();
+  });
+
+  it('waits for an ad to end before asking the player for captions (spike finding 3)', async () => {
+    let ad = true;
+    const bridge = fakeBridge(INFO, []);
+    const starting = startApp(bridge, { ...fakePort(), isAdShowing: () => ad });
+    await new Promise((r) => setTimeout(r, AD_POLL_MS * 2));
+    expect(bridge.enableCaptions).not.toHaveBeenCalled();
+    ad = false;
+    await starting;
+    expect(bridge.enableCaptions).toHaveBeenCalled();
   });
 
   it('uses the saved layout', async () => {

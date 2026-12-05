@@ -15,6 +15,8 @@ export interface CaptionSourceDeps {
   fetch: typeof fetch;
   cache: { get: typeof getCachedCaptions; put: typeof putCachedCaptions };
   waitMs?: number;
+  /** Resolves when no ad is playing: during an ad the player's tracklist lacks auto captions (spike finding 3). */
+  waitForAdEnd?(signal?: AbortSignal): Promise<void>;
 }
 
 export function matchesTrack(url: string, videoId: string, track: TrackRef): boolean {
@@ -121,6 +123,8 @@ export async function loadCaptions(
 
   let capture: CapturedTimedtext | null = buffered[buffered.length - 1] ?? null;
   if (!capture) {
+    await deps.waitForAdEnd?.(signal);
+    throwIfAborted(signal);
     capture = await waitForCapture(
       deps.bridge,
       accept,

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LEAD_IN_MS, SentencePlayer, TAIL_MS } from './sentence-player';
-import { createVideoPort, type PlayerPort } from './video-port';
+import { AD_POLL_MS, createVideoPort, waitWhileAd, type PlayerPort } from './video-port';
 
 class FakePort implements PlayerPort {
   t = 0;
@@ -58,6 +58,52 @@ describe('SentencePlayer', () => {
     port.ad = false;
     port.frameAt(8300);
     expect(port.pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not touch the video while an ad plays; starts the sentence once it ends (spec 5.6)', () => {
+    port.ad = true;
+    player.play({ startMs: 5000, endMs: 8000 });
+    port.frameAt(3000);
+    expect(port.seekMs).not.toHaveBeenCalled();
+    expect(port.play).not.toHaveBeenCalled();
+    port.ad = false;
+    port.frameAt(0);
+    expect(port.seekMs).toHaveBeenCalledWith(5000 - LEAD_IN_MS);
+    expect(port.play).toHaveBeenCalledTimes(1);
+    port.frameAt(8000 + TAIL_MS);
+    expect(port.pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('cue seeks to just before the sentence and pauses, without watching frames', () => {
+    player.cue({ startMs: 5000 });
+    expect(port.seekMs).toHaveBeenCalledWith(5000 - LEAD_IN_MS);
+    expect(port.pause).toHaveBeenCalledTimes(1);
+    expect(port.play).not.toHaveBeenCalled();
+    expect(player.active).toBe(false);
+    expect(port.frames.size).toBe(0);
+  });
+
+  it('cue waits for an ad to end before seeking and pausing', () => {
+    port.ad = true;
+    player.cue({ startMs: 5000 });
+    port.frameAt(2000);
+    expect(port.seekMs).not.toHaveBeenCalled();
+    expect(port.pause).not.toHaveBeenCalled();
+    port.ad = false;
+    port.frameAt(0);
+    expect(port.seekMs).toHaveBeenCalledWith(5000 - LEAD_IN_MS);
+    expect(port.pause).toHaveBeenCalledTimes(1);
+    expect(port.frames.size).toBe(0);
+  });
+
+  it('cancel drops a start that was waiting for an ad', () => {
+    port.ad = true;
+    player.play({ startMs: 5000, endMs: 8000 });
+    player.cancel();
+    port.ad = false;
+    port.frameAt(0);
+    expect(port.seekMs).not.toHaveBeenCalled();
+    expect(port.frames.size).toBe(0);
   });
 
   it('lets the learner seek away without pausing', () => {
@@ -135,5 +181,33 @@ describe('createVideoPort', () => {
     const n = cb.mock.calls.length;
     await new Promise((r) => setTimeout(r, 60));
     expect(cb.mock.calls.length).toBe(n);
+  });
+});
+
+describe('waitWhileAd', () => {
+  it('resolves at once without an ad, and once the ad ends otherwise', async () => {
+    vi.useFakeTimers();
+    try {
+      const port = new FakePort();
+      await expect(waitWhileAd(port)).resolves.toBeUndefined();
+      port.ad = true;
+      let done = false;
+      void waitWhileAd(port).then(() => (done = true));
+      await vi.advanceTimersByTimeAsync(AD_POLL_MS * 3);
+      expect(done).toBe(false);
+      port.ad = false;
+      await vi.advanceTimersByTimeAsync(AD_POLL_MS);
+      expect(done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('resolves on abort', async () => {
+    const port = new FakePort();
+    port.ad = true;
+    const abort = new AbortController();
+    const p = waitWhileAd(port, abort.signal);
+    abort.abort();
+    await expect(p).resolves.toBeUndefined();
   });
 });
