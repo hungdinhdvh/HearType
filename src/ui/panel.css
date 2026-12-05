@@ -425,6 +425,10 @@ input[type='range']:focus-visible {
   font-weight: 500;
 }
 
+.dp-popup-base {
+  color: var(--dp-text-2);
+}
+
 .dp-popup-pos {
   flex: 1;
   color: var(--dp-text-2);

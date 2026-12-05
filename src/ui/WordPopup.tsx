@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { MessageKey, T } from '../i18n';
-import { trimToken, type WordInfo } from '../lookup/dictionary';
+import { lookupKey, trimToken, type WordInfo } from '../lookup/dictionary';
 import type { LookupService } from '../lookup/service';
 import type { Accent } from '../lookup/speech';
 
@@ -89,6 +89,8 @@ export function WordPopup(p: WordPopupProps): JSX.Element {
   const e: Entry = entry?.token === token ? entry.value : { kind: 'loading' };
   const m: Meaning = meaning?.token === token ? meaning.value : { kind: 'none' };
   const info = e.kind === 'found' ? e.info : null;
+  /** The dictionary only knew a base form ("answered" → "answer"): its IPA is that word's, so name it. */
+  const base = info && info.word.toLowerCase() !== lookupKey(token)?.toLowerCase() ? info.word : null;
   const status: MessageKey | null =
     e.kind === 'loading' ? 'lookupLoading' : e.kind === 'not-found' ? 'lookupNotFound' : e.kind === 'failed' ? 'lookupFailed' : null;
 
@@ -98,6 +100,11 @@ export function WordPopup(p: WordPopupProps): JSX.Element {
         <strong class="dp-popup-word" data-testid="popup-word">
           {word}
         </strong>
+        {base && (
+          <span class="dp-popup-base" data-testid="popup-base">
+            → {base}
+          </span>
+        )}
         {info && info.partsOfSpeech.length > 0 && (
           <span class="dp-popup-pos" data-testid="popup-pos">
             {info.partsOfSpeech.map((pos) => posLabel(pos, t)).join(', ')}

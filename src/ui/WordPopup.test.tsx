@@ -68,6 +68,19 @@ describe('WordPopup', () => {
     expect(text(screen.getByTestId('popup-ipa'))).toBe('IPA /hɑːd/ · US /hɑɹd/');
   });
 
+  it('names the base form when the dictionary only had that one (review)', async () => {
+    render(<WordPopup token="Harder," t={vi_} service={fakeService()} onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('popup-ipa')).toBeTruthy());
+    expect(text(screen.getByTestId('popup-word'))).toBe('Harder');
+    expect(text(screen.getByTestId('popup-base'))).toBe('→ hard');
+  });
+
+  it('shows no base form when the dictionary had the word itself', async () => {
+    render(<WordPopup token="Hard," t={vi_} service={fakeService()} onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('popup-ipa')).toBeTruthy());
+    expect(screen.queryByTestId('popup-base')).toBeNull();
+  });
+
   it('shows the Vietnamese meaning from the translator', async () => {
     const service = fakeService();
     render(<WordPopup token="hard" t={vi_} service={service} onClose={vi.fn()} />);

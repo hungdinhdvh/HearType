@@ -88,6 +88,8 @@ Khi YouTube đổi định dạng và cần lấy lại fixture:
 - [ ] Popup đóng khi bấm Esc, bấm ra ngoài, bấm ✕, hoặc chuyển câu; bấm từ khác thì popup chuyển sang từ đó.
 - [ ] Lần đầu (gói tiếng Việt chưa có): dưới câu có nút "Dịch câu"; bấm thì hiện "Đang tải gói tiếng Việt…" rồi bản dịch, kèm "Dịch bằng Chrome (trên máy)". Câu sau tự dịch, không cần bấm. Quay lại câu cũ thì bản dịch hiện ngay.
 - [ ] Từ không có trong từ điển (ví dụ "your"): popup ghi "Không có trong từ điển", vẫn có nút nghe và nghĩa.
+- [ ] Bấm "does": không hiện IPA `/dəʊz/` (của "doe"), loại từ chỉ là "động từ". Bấm một dạng chia mà từ điển chỉ có dạng gốc: cạnh tiêu đề có "→ <dạng gốc>".
+- [ ] Tắt mạng, bấm 🔊 UK / 🔊 US: vẫn đọc được (giọng có sẵn trên máy được ưu tiên hơn giọng Google trực tuyến).
 - [ ] Tắt mạng rồi bấm một từ chưa tra bao giờ: "Không tra được, kiểm tra kết nối mạng"; nút nghe vẫn dùng được. Bật mạng, bấm lại: tra được. Từ đã tra trước đó vẫn hiện khi mất mạng.
 - [ ] Đổi ngôn ngữ giao diện sang English: popup hiện định nghĩa tiếng Anh theo từng loại từ (`adjective — …`), không có dòng dịch câu, không có nút "Dịch câu".
 - [ ] Tab Network: chỉ có request tới `api.dictionaryapi.dev/api/v2/entries/en/<từ>` khi bấm từ; không có request nào chứa cả câu hay bản dịch.
