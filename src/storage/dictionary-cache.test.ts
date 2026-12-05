@@ -53,6 +53,23 @@ describe('dictionary cache', () => {
     },
   );
 
+  it('ignores entries whose word info is not in the shape the popup reads (review: Review Focus #4)', async () => {
+    await fakeBrowser.storage.local.set({
+      'dictionary:v1': {
+        empty: { v: {}, t: 1 },
+        list: { v: [], t: 1 },
+        badIpa: { v: { ...info('badIpa'), ipa: 'x' }, t: 1 },
+        badDefs: { v: { ...info('badDefs'), definitions: [{ partOfSpeech: 'noun' }] }, t: 1 },
+        good: { v: info('good'), t: 1 },
+        gone: { v: 'not-found', t: 1 },
+      },
+    });
+    const cache = createDictionaryCache();
+    for (const word of ['empty', 'list', 'badIpa', 'badDefs']) expect(await cache.get(word), word).toBeUndefined();
+    expect(await cache.get('good')).toEqual(info('good'));
+    expect(await cache.get('gone')).toBe('not-found');
+  });
+
   it('never throws when storage fails', async () => {
     vi.spyOn(fakeBrowser.storage.local, 'get').mockRejectedValue(new Error('broken'));
     vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValue(new Error('QUOTA_BYTES'));

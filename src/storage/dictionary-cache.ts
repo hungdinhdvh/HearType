@@ -1,5 +1,5 @@
 import { storage } from '#imports';
-import type { WordInfo } from '../lookup/dictionary';
+import { isWordInfo, type WordInfo } from '../lookup/dictionary';
 
 export const DICTIONARY_CACHE_MAX = 500;
 
@@ -21,7 +21,7 @@ const isEntry = (e: unknown): e is Entry =>
   typeof e === 'object' &&
   e !== null &&
   typeof (e as Entry).t === 'number' &&
-  ((e as Entry).v === 'not-found' || (typeof (e as Entry).v === 'object' && (e as Entry).v !== null));
+  ((e as Entry).v === 'not-found' || isWordInfo((e as Entry).v));
 
 /** Whatever is stored, as a clean map: anything malformed is ignored (Review Focus #4). */
 function sanitize(raw: unknown): Map<string, Entry> {

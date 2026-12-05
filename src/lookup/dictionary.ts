@@ -11,6 +11,23 @@ export interface WordInfo {
 
 const MAX_PARTS = 3;
 
+const isText = (v: unknown): v is string => typeof v === 'string';
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+
+/** True when `v` has the shape the popup reads (for values read back from storage). */
+export function isWordInfo(v: unknown): v is WordInfo {
+  return (
+    isObj(v) &&
+    isText(v.word) &&
+    Array.isArray(v.partsOfSpeech) &&
+    v.partsOfSpeech.every(isText) &&
+    Array.isArray(v.ipa) &&
+    v.ipa.every((i) => isObj(i) && isText(i.text) && (i.label === null || i.label === 'uk' || i.label === 'us')) &&
+    Array.isArray(v.definitions) &&
+    v.definitions.every((d) => isObj(d) && isText(d.partOfSpeech) && isText(d.text))
+  );
+}
+
 interface RawPhonetic {
   text?: unknown;
   audio?: unknown;
