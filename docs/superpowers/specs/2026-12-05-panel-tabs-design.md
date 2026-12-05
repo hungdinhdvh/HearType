@@ -20,6 +20,7 @@ Tab Full transcript phải **hiện hết lời thoại**, vì mục đích là 
 - **Điều tuyệt đối tránh thứ nhất, viết lại:** "Không lộ đáp án ngoài ý người học. Phụ đề YouTube luôn bị ẩn khi đang luyện. Tab Dictation không hiện chữ của câu chưa xong. Tab Full transcript là chỗ người học chủ động mở để xem toàn bộ lời thoại." Câu cũ "danh sách câu chỉ hiện chữ của những câu đã xong" bị bỏ, vì danh sách câu không còn nữa.
 - **Mục 5.5:** bố cục bên trong khung thay đổi như phần dưới. Vị trí khung (cột phải hoặc dưới video), nút ⇄ và việc tự chuyển ở chế độ rạp hát giữ nguyên.
 - **Mục 5.6:** thêm thanh phát câu (tạm dừng, tua trong câu). Các quy tắc cũ giữ nguyên: dừng ở cuối câu cộng 200 ms, bắt đầu sớm 100 ms, chờ hết quảng cáo, không giành quyền điều khiển khi người học tự dùng nút của YouTube.
+- **Mục 5.4:** sau mỗi lần kiểm tra, từ sai đầu tiên tự hiện đầy đủ (mục "Hiện từ sai đầu tiên" bên dưới). Nút Gợi ý hiện thêm một chữ cái của từ đầu tiên còn bị che. Nút "Bỏ qua" bị bỏ.
 - **Mục 5.7:** `Alt + .` giờ chỉ chuyển sang câu sau, giống nút →, và không đánh dấu câu là "bỏ qua".
 
 ## Các cách đã cân nhắc
@@ -59,6 +60,31 @@ Tab Full transcript phải **hiện hết lời thoại**, vì mục đích là 
 - dòng chữ "Câu x / N".
 
 Ở bố cục dưới video, thanh tiến độ không còn dùng để mở danh sách câu.
+
+## Hiện từ sai đầu tiên
+
+Người dùng yêu cầu: gõ rồi bấm Enter thì từ gần nhất (từ sai hoặc thiếu đầu tiên) phải hiện ra. Lý do là người học có thể đang vấp, hoặc chưa nghe ra chỗ đó.
+
+- Mỗi lần kiểm tra mà còn từ sai, **từ sai đầu tiên hiện đầy đủ**, màu đỏ. Các từ sai sau nó vẫn là `***`.
+- Người học gõ lại từ đó rồi Enter, thì từ sai tiếp theo hiện ra. Cứ thế cho đến hết câu.
+- Nếu bấm Enter lại mà không sửa gì, từ sai đầu tiên vẫn là từ đó, nên không có thêm từ nào hiện ra.
+- Từ đã hiện vẫn bấm được để "Bỏ qua từ này".
+- **Độ chính xác không đổi cách tính:** lần kiểm tra đầu tiên được ghi theo phần người học gõ, trước khi có từ nào hiện ra.
+- **Trạng thái:** gõ đúng hết thì câu tính là "đã xong", dù có những từ đã được hiện trong quá trình làm. Chỉ nút "Đáp án" mới đánh dấu "đã xem đáp án".
+
+Ví dụ, câu gốc là "If you answered yes to these questions,". Người học gõ `if you answer yes to these question` rồi Enter:
+
+```text
+If you answered yes to these *********,
+       ^^^^^^^^ hiện đỏ: từ sai đầu tiên
+```
+
+Sửa thành `answered` rồi Enter:
+
+```text
+If you answered yes to these questions,
+                             ^^^^^^^^^ hiện đỏ
+```
 
 ## Hành vi
 
