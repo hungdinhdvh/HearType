@@ -1,22 +1,42 @@
 # Caption fixtures
 
-The files here hold real YouTube caption data in json3 format (the first 180 seconds only), used by the
-caption parsing and sentence-splitting tests. Create them with `npm run capture -- <videoId...>`.
+Real YouTube caption data in json3 format, captured on 2026-12-05 in a normal Chrome 158 through the
+player's own `/api/timedtext` request. To keep the files small, only `tStartMs`, `dDurationMs`, `aAppend`
+and `segs[].{utf8,tOffsetMs}` are kept, and each file covers only the start of the video.
 
-## Spike findings (2026-12-05, automated Chrome 158 via Playwright)
+| File | Video | Type | Duration kept | Shape |
+| --- | --- | --- | --- | --- |
+| `iG9CE55wbtY.manual.json` | TED, Ken Robinson (2006) | human captions | 120 s | one line per event, punctuated, `(Laughter)` |
+| `UF8uR6Z6KLc.manual.json` | Steve Jobs, Stanford (2005) | human captions | 120 s | one line per event, punctuated, quotes |
+| `iG9CE55wbtY.asr.json` | TED, Ken Robinson | auto captions | 60 s | **word-level** (`tOffsetMs`), **unpunctuated**, lowercase |
+| `68w4SCbKwLo.asr.json` | English podcast (2026) | auto captions | 60 s | **word-level**, **punctuated**, `>>` speaker change |
+| `M_RcV4WSc3k.asr.json` | vlog (2025) | auto captions | 120 s | **line-level** (no `tOffsetMs`), **punctuated**, `[music]` |
 
-Confirmed:
-- The `#movie_player` API exists: `getPlayerResponse`, `loadModule`, `unloadModule`, `getOption`,
-  `setOption`, `setPlaybackRate`.
-- When a caption track is selected, the player requests `/api/timedtext` via **XHR** (not `fetch`),
-  with `fmt=json3` and a `pot` token. The interceptor therefore has to wrap XHR.
-- `getOption('captions', 'track')` returns a track object even when captions are not shown, so it
-  cannot tell whether CC was on. Use the CC button's `aria-pressed` (`.ytp-subtitles-button`) instead.
-- `getOption('captions', 'tracklist')` contains only human caption tracks. Auto captions are missing
-  (whether `{ includeAsr: true }` adds them is not yet verified).
+The capture script `scripts/capture-captions.mjs` runs Playwright, but YouTube returns empty responses to an
+automated browser (see below). To capture again, use a normal Chrome: hook `XMLHttpRequest` in the page
+console, turn on CC, and copy the response.
 
-Not yet confirmed:
-- In the automated browser, the player's timedtext responses were **200 with an empty body**, and
-  a direct `baseUrl&fmt=json3` fetch was empty too. This is most likely YouTube's bot protection
-  reacting to the automated browser. Captions have to be confirmed in a normal Chrome before fixtures
-  can be captured.
+## Spike findings (2026-12-05)
+
+**Confirmed in a normal Chrome:**
+
+1. The player requests `/api/timedtext` through **XHR** (not `fetch`), with `fmt=json3`, `pot`,
+   `cplayer=UNIPLAYER`. Hooking XHR in the MAIN world captures the full body.
+2. **Fetching `baseUrl` (+`&fmt=json3`) directly returns an empty body.** Re-fetching the **captured URL** with
+   `fmt` changed works, because `fmt` is not in `sparams`. The fallback is to re-fetch the captured URL; `baseUrl` is useless.
+3. Player API: `getPlayerResponse`, `loadModule('captions')`, `unloadModule('captions')`,
+   `getOption('captions','tracklist', { includeAsr: true })` (auto-caption tracks appear only with
+   `includeAsr`, and only after the ad has finished), `setOption('captions','track', <tracklist entry>)`.
+4. `setOption` with a track that is already loaded **does not request it again**. Force a reload with `unloadModule` → `loadModule` → `setOption`.
+5. YouTube **remembers CC on/off across videos**. If CC is on, the player fetches captions as soon as the page loads,
+   so the MAIN script has to keep a buffer from `document_start`. To know whether CC was on, read
+   `.ytp-subtitles-button[aria-pressed]`: `getOption('captions','track')` still returns an object when CC is off.
+6. **The format of auto captions varies between videos, and even between two loads of the same video:**
+   word-level (`tOffsetMs` + `aAppend` events) or one line per event. Both kinds can be punctuated or unpunctuated.
+7. Videos with **auto-dubbed audio** list `kind: 'asr'` tracks in many languages (`a.ar`, `a.fr`…, variant
+   `timing-optimized`). The original language is in `captions.playerCaptionsTracklistRenderer.audioTracks`,
+   where the original audio track has an id ending in `.4` (e.g. `en-US.4`) and dubbed tracks end in `.10`.
+8. **Other extensions also request timedtext** (with `tlang=vi` and other languages). The interceptor captures those too,
+   so it has to drop `tlang`.
+
+**Automated Chrome (Playwright):** timedtext responses are 200 with an empty body, most likely because of bot protection.
