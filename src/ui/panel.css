@@ -387,12 +387,21 @@ input[type='range']:focus-visible {
 
 /* ---------- Word popup (finished sentence) ---------- */
 
-.dp-word-popup {
+.dp-result-wrap {
+  position: relative;
+}
+
+/* Placed under the clicked word by the panel; a fixed width lets it clamp inside the wrapper. */
+.dp-popup-anchor {
   position: absolute;
+  top: 100%;
+  left: 0;
   z-index: 30;
-  width: max-content;
-  min-width: 200px;
-  max-width: min(360px, 100%);
+  width: min(300px, 100%);
+}
+
+.dp-word-popup {
+  box-sizing: border-box;
   padding: 10px 12px;
   border: 1px solid var(--dp-border);
   border-radius: 8px;
@@ -620,6 +629,22 @@ button.dp-word-bad {
 
 button.dp-word-bad:hover {
   background: var(--dp-surface);
+}
+
+button.dp-word-lookup {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+  text-decoration: underline dotted var(--dp-text-2);
+  text-underline-offset: 4px;
+}
+
+button.dp-word-lookup:hover,
+button.dp-word-lookup[aria-expanded='true'] {
+  background: var(--dp-accent-soft);
 }
 
 .dp-gap {

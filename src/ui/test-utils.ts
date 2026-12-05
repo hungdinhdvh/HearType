@@ -1,4 +1,9 @@
 import { act } from '@testing-library/preact';
+import { vi } from 'vitest';
+import type { Lang } from '../i18n';
+import type { WordInfo } from '../lookup/dictionary';
+import type { LookupService } from '../lookup/service';
+import type { TranslatorState } from '../lookup/translator';
 import { createSession, reduce } from '../session/reducer';
 import { sentences } from '../session/test-helpers';
 import type { SessionAction, SessionState } from '../session/types';
@@ -31,4 +36,22 @@ export class FakeClock implements PlaybackClock {
     this.playing = playing;
     act(() => [...this.frames].forEach((cb) => cb()));
   }
+}
+
+/** A LookupService whose dictionary knows every word and whose translator is ready, recording calls. */
+export function fakeLookupService(lang: Lang = 'vi') {
+  return {
+    lang,
+    lookup: vi.fn(async (token: string): Promise<WordInfo | 'not-found'> => ({
+      word: token.toLowerCase().replace(/[^a-z']/g, ''),
+      partsOfSpeech: ['noun'],
+      ipa: [{ label: 'uk' as const, text: '/x/' }],
+      definitions: [{ partOfSpeech: 'noun', text: 'A thing.' }],
+    })),
+    translator: {
+      availability: vi.fn(async (): Promise<TranslatorState> => 'available'),
+      translate: vi.fn(async (text: string) => `vi:${text}`),
+    },
+    speech: { canSpeak: vi.fn(() => true), speak: vi.fn(), stop: vi.fn() },
+  } satisfies LookupService;
 }

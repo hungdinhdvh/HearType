@@ -1,4 +1,5 @@
 import { Fragment } from 'preact';
+import { lookupKey } from '../lookup/dictionary';
 import type { CheckResult } from '../scoring/check';
 import { letterCount, maskToken } from '../scoring/mask';
 
@@ -13,6 +14,10 @@ export interface ResultLineProps {
   /** When set (answer shown), gaps between words are clickable and split before word `atWordIdx`. */
   onSplit?: (atWordIdx: number) => void;
   ignoreTitle?: string;
+  /** When set (the sentence is finished), words with letters are buttons that open the word popup. */
+  onLookup?: (wordIdx: number) => void;
+  /** The word whose popup is open. */
+  lookupIdx?: number | null;
 }
 
 /** The checked sentence: right words in full, wrong words masked (clickable to skip), or the whole answer. */
@@ -20,18 +25,32 @@ export function ResultLine(p: ResultLineProps) {
   const hasHints = Object.keys(p.hints).length > 0;
   if (!p.check && !p.answerShown && !hasHints) return null;
 
+  /** A word shown in full: a lookup button once the sentence is finished, plain text otherwise. */
+  const full = (kind: 'ok' | 'ignored' | 'shown', token: string, i: number) =>
+    p.onLookup && lookupKey(token) !== null ? (
+      <button
+        type="button"
+        class={`dp-word dp-word-${kind} dp-word-lookup`}
+        data-word-idx={i}
+        aria-expanded={p.lookupIdx === i}
+        onClick={() => p.onLookup?.(i)}
+      >
+        {token}
+      </button>
+    ) : (
+      <span class={`dp-word dp-word-${kind}`}>{token}</span>
+    );
+
   const word = (token: string, i: number) => {
     const status = p.check?.statuses[i];
     if (p.answerShown) {
       // Only what the learner typed right is green; the rest of a shown answer is plain text (C10).
       const kind =
         status === 'correct' || (status === undefined && p.done) ? 'ok' : status === 'ignored' ? 'ignored' : 'shown';
-      return <span class={`dp-word dp-word-${kind}`}>{token}</span>;
+      return full(kind, token, i);
     }
-    if (status === 'correct' || (status === undefined && letterCount(token) === 0)) {
-      return <span class="dp-word dp-word-ok">{token}</span>;
-    }
-    if (status === 'ignored') return <span class="dp-word dp-word-ignored">{token}</span>;
+    if (status === 'correct' || (status === undefined && letterCount(token) === 0)) return full('ok', token, i);
+    if (status === 'ignored') return full('ignored', token, i);
     const shown = p.hints[i] ?? 0;
     const masked = shown >= letterCount(token) ? token : maskToken(token, shown);
     if (status === 'wrong') {

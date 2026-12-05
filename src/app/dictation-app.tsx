@@ -375,6 +375,7 @@ export class DictationApp {
         clock={this.clock}
         rate={p.settings.playbackRate}
         resume={p.resume}
+        lookup={null}
         dispatch={(a) => this.dispatch(p, a)}
         onTogglePlay={() => this.togglePlay(p)}
         onSeek={(ms) => this.seek(p, ms)}

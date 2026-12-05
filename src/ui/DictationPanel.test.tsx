@@ -1,10 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/preact';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { createT } from '../i18n';
 import type { SessionState } from '../session/types';
 import { DictationPanel, type DictationPanelProps } from './DictationPanel';
-import { EXAMPLE, FakeClock, manySentences, sessionOf } from './test-utils';
+import { EXAMPLE, FakeClock, fakeLookupService, manySentences, sessionOf } from './test-utils';
 
 const t = createT('vi');
 const panelCss = readFileSync(`${__dirname}/panel.css`, 'utf8');
@@ -20,6 +20,7 @@ function renderPanel(over: Partial<DictationPanelProps> & { state: SessionState 
     clock,
     rate: 1,
     resume: null,
+    lookup: null,
     dispatch: vi.fn(),
     onTogglePlay: vi.fn(),
     onSeek: vi.fn(),
@@ -383,5 +384,109 @@ describe('DictationPanel', () => {
     fireEvent.click(screen.getByRole('tab', { name: t('tabTranscript') }));
     expect(screen.getByText(t('tracksChanged'))).toBeTruthy();
     expect(screen.getByText(t('saveFailed'))).toBeTruthy();
+  });
+});
+
+describe('DictationPanel word lookup', () => {
+  const allRight = () => sessionOf([EXAMPLE, 'Second one here.'], { type: 'input', value: EXAMPLE }, { type: 'enter' });
+  const revealed = () => sessionOf([EXAMPLE, 'Second one here.'], { type: 'reveal' });
+  const lookupWords = () => [...screen.getByTestId('result-line').querySelectorAll('.dp-word-lookup')];
+  const wordButton = (word: string) => lookupWords().find((b) => b.textContent === word)!;
+  const popupWord = () => screen.getByTestId('popup-word').textContent;
+
+  it('has no clickable words before the sentence is finished', () => {
+    renderPanel({ state: checked(), lookup: fakeLookupService() });
+    expect(lookupWords()).toHaveLength(0);
+  });
+
+  it('makes every word with letters a lookup button after an all-correct check and after reveal', () => {
+    const { rerender, props } = renderPanel({ state: allRight(), lookup: fakeLookupService() });
+    expect(lookupWords()).toHaveLength(14);
+    expect(lookupWords().every((b) => b.tagName === 'BUTTON' && b.classList.contains('dp-word'))).toBe(true);
+    rerender(<DictationPanel {...props} state={revealed()} />);
+    expect(lookupWords()).toHaveLength(14);
+
+    rerender(<DictationPanel {...props} state={sessionOf(['It cost 42 dollars — really.'], { type: 'reveal' })} />);
+    expect(lookupWords().map((b) => b.textContent)).toEqual(['It', 'cost', 'dollars', 'really.']);
+  });
+
+  it('opens the popup under the clicked word and switches it to another word', async () => {
+    const lookup = fakeLookupService();
+    renderPanel({ state: allRight(), lookup });
+    fireEvent.click(wordButton('something'));
+    expect(screen.getByTestId('word-popup')).toBeTruthy();
+    expect(popupWord()).toBe('something');
+    expect(lookup.lookup).toHaveBeenCalledWith('something');
+    expect(wordButton('something').getAttribute('aria-expanded')).toBe('true');
+
+    fireEvent.click(wordButton('life.'));
+    expect(screen.getAllByTestId('word-popup')).toHaveLength(1);
+    expect(popupWord()).toBe('life');
+    expect(wordButton('something').getAttribute('aria-expanded')).toBe('false');
+    await waitFor(() => expect(screen.getByTestId('popup-ipa')).toBeTruthy());
+  });
+
+  it('closes the popup on Escape, on a mousedown outside, and on moving to another sentence', () => {
+    const { rerender, props } = renderPanel({ state: allRight(), lookup: fakeLookupService() });
+    fireEvent.click(wordButton('something'));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('word-popup')).toBeNull();
+
+    fireEvent.click(wordButton('something'));
+    fireEvent.mouseDown(screen.getByTestId('popup-word'));
+    expect(screen.getByTestId('word-popup')).toBeTruthy();
+    fireEvent.mouseDown(screen.getByPlaceholderText(t('inputPlaceholder')));
+    expect(screen.queryByTestId('word-popup')).toBeNull();
+
+    fireEvent.click(wordButton('something'));
+    rerender(<DictationPanel {...props} state={sessionOf([EXAMPLE, 'Second one here.'], { type: 'next' }, { type: 'reveal' })} />);
+    expect(screen.queryByTestId('word-popup')).toBeNull();
+  });
+
+  it('keeps splitting on the gaps in split mode while words open the popup', () => {
+    const { props } = renderPanel({ state: sessionOf([EXAMPLE], { type: 'reveal' }), lookup: fakeLookupService() });
+    fireEvent.click(screen.getByLabelText(t('more')));
+    fireEvent.click(screen.getByText(t('splitHere')));
+    fireEvent.click(screen.getAllByTestId('split-gap')[4]!);
+    expect(props.dispatch).toHaveBeenCalledWith({ type: 'split', atWordIdx: 5 });
+    fireEvent.click(wordButton('talk'));
+    expect(popupWord()).toBe('talk');
+  });
+
+  it('has no clickable words and no translation without a lookup service', async () => {
+    renderPanel({ state: allRight(), lookup: null });
+    expect(lookupWords()).toHaveLength(0);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByTestId('sentence-translation')).toBeNull();
+  });
+
+  it('translates the finished sentence in a Vietnamese UI only', async () => {
+    const vi_ = fakeLookupService('vi');
+    const { unmount } = renderPanel({ state: allRight(), lookup: vi_ });
+    await waitFor(() => expect(screen.getByTestId('sentence-translation').textContent).toContain(`vi:${EXAMPLE}`));
+    unmount();
+
+    const en = fakeLookupService('en');
+    renderPanel({ state: allRight(), lookup: en, t: createT('en') });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByTestId('sentence-translation')).toBeNull();
+    expect(en.translator.availability).not.toHaveBeenCalled();
+  });
+
+  it('does not translate a sentence that is not finished', async () => {
+    const lookup = fakeLookupService('vi');
+    renderPanel({ state: checked(), lookup });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByTestId('sentence-translation')).toBeNull();
+    expect(lookup.translator.translate).not.toHaveBeenCalled();
+  });
+
+  it('uses only the allowed button kinds with the popup and translation open (C7)', async () => {
+    const allowed = ['dp-btn', 'dp-icon-btn', 'dp-tab', 'dp-word', 'dp-gap', 'dp-menu-item'];
+    const { container } = renderPanel({ state: revealed(), lookup: fakeLookupService() });
+    fireEvent.click(wordButton('something'));
+    await waitFor(() => expect(screen.getByTestId('popup-ipa')).toBeTruthy());
+    const odd = [...container.querySelectorAll('button')].filter((b) => !allowed.some((c) => b.classList.contains(c)));
+    expect(odd.map((b) => b.outerHTML)).toEqual([]);
   });
 });

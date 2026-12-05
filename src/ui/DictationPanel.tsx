@@ -1,7 +1,8 @@
 import type { JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { TrackKind } from '../captions/types';
 import type { T } from '../i18n';
+import type { LookupService } from '../lookup/service';
 import { hasVietnameseDiacritics } from '../scoring/ime';
 import { canAdvance as canAdvanceNow, canHint, currentSentence } from '../session/reducer';
 import { computeStats } from '../session/stats';
@@ -12,8 +13,10 @@ import { MenuButton, type MenuItem } from './MenuButton';
 import { ProgressBar } from './ProgressBar';
 import { ResultLine } from './ResultLine';
 import { ResumePrompt } from './ResumePrompt';
+import { SentenceTranslation } from './SentenceTranslation';
 import { SentenceBar, type PlaybackClock } from './SentenceBar';
 import { Transcript } from './Transcript';
+import { WordPopup } from './WordPopup';
 
 export type NoticeKey =
   | 'notEnglishAudio'
@@ -37,6 +40,8 @@ export interface DictationPanelProps {
   clock: PlaybackClock;
   rate: PlaybackRate;
   resume: { sentenceNumber: number } | null;
+  /** Word lookup and sentence translation for finished sentences; null turns both off. */
+  lookup: LookupService | null;
   dispatch(a: SessionAction): void;
   onTogglePlay(): void;
   onSeek(ms: number): void;
@@ -52,11 +57,60 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
   const [splitMode, setSplitMode] = useState(false);
   /** Scoped to the sentence index where typing began, so moving to another sentence drops any stale draft. */
   const [jumpDraft, setJumpDraft] = useState<{ index: number; value: string } | null>(null);
+  /** The word of the finished sentence whose popup is open. */
+  const [lookupIdx, setLookupIdx] = useState<number | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const navInput = useRef<HTMLInputElement>(null);
+  const resultWrap = useRef<HTMLDivElement>(null);
+  const popupBox = useRef<HTMLDivElement>(null);
 
   const index = state?.index ?? -1;
+  const sentenceId = state && state.sentences.length > 0 ? currentSentence(state).id : -1;
   useEffect(() => setSplitMode(false), [index, state?.answerShown]);
+  useEffect(() => setLookupIdx(null), [index, sentenceId, state?.answerShown, state?.lastCheck?.allCorrect, tab]);
+
+  // The popup closes on Escape and on a press outside it; a press on a word is left to that word's click.
+  useEffect(() => {
+    if (lookupIdx === null) return;
+    const onPointerDown = (e: Event) => {
+      const path = e.composedPath(); // inside a shadow root the target is retargeted to the host
+      if (popupBox.current && path.includes(popupBox.current)) return;
+      if (path.some((n) => n instanceof Element && n.classList.contains('dp-word-lookup'))) return;
+      setLookupIdx(null);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLookupIdx(null);
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('mousedown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('mousedown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [lookupIdx]);
+
+  // Under the clicked word, its left edge clamped so the popup stays inside the result area.
+  useLayoutEffect(() => {
+    const wrap = resultWrap.current;
+    const box = popupBox.current;
+    if (lookupIdx === null || !wrap || !box) return;
+    const place = () => {
+      const wordEl = wrap.querySelector<HTMLElement>(`[data-word-idx="${lookupIdx}"]`);
+      if (!wordEl) return;
+      const area = wrap.getBoundingClientRect();
+      const at = wordEl.getBoundingClientRect();
+      const maxLeft = Math.max(0, area.width - box.offsetWidth);
+      box.style.left = `${Math.min(Math.max(0, at.left - area.left), maxLeft)}px`;
+      box.style.top = `${at.bottom - area.top + 4}px`;
+    };
+    place();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(place);
+    observer.observe(wrap);
+    return () => observer.disconnect();
+  }, [lookupIdx]);
   useEffect(() => {
     if (state && !p.resume && tab === 'dictation') input.current?.focus({ preventScroll: true });
   }, [index, !!p.resume, !!state, tab]);
@@ -113,6 +167,9 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
   const hasWrong = state.lastCheck?.statuses.includes('wrong') ?? false;
   /** Nothing left to hint at or reveal. */
   const nothingHidden = state.answerShown || state.lastCheck?.allCorrect === true;
+  /** The sentence is finished: its words can be looked up and the sentence translated. */
+  const lookup = nothingHidden ? p.lookup : null;
+  const openToken = lookup && lookupIdx !== null ? tokens[lookupIdx] : undefined;
 
   const tabsHeader = (
     <header class="dp-tabs-bar" key="h">
@@ -280,16 +337,26 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
         onInput={(e) => p.dispatch({ type: 'input', value: e.currentTarget.value })}
       />
       {hasVietnameseDiacritics(state.input) && <p class="dp-warning">{t('imeWarning')}</p>}
-      <ResultLine
-        tokens={tokens}
-        check={state.lastCheck}
-        answerShown={state.answerShown}
-        done={state.progress[sentence.id]?.status === 'done'}
-        hints={state.hints}
-        ignoreTitle={t('ignoreWordTitle')}
-        onIgnore={(wordIdx) => p.dispatch({ type: 'ignoreWord', wordIdx })}
-        onSplit={splitMode ? (atWordIdx) => p.dispatch({ type: 'split', atWordIdx }) : undefined}
-      />
+      <div class="dp-result-wrap" ref={resultWrap}>
+        <ResultLine
+          tokens={tokens}
+          check={state.lastCheck}
+          answerShown={state.answerShown}
+          done={state.progress[sentence.id]?.status === 'done'}
+          hints={state.hints}
+          ignoreTitle={t('ignoreWordTitle')}
+          onIgnore={(wordIdx) => p.dispatch({ type: 'ignoreWord', wordIdx })}
+          onSplit={splitMode ? (atWordIdx) => p.dispatch({ type: 'split', atWordIdx }) : undefined}
+          onLookup={lookup ? (wordIdx) => setLookupIdx((open) => (open === wordIdx ? null : wordIdx)) : undefined}
+          lookupIdx={lookupIdx}
+        />
+        {lookup && openToken !== undefined && (
+          <div class="dp-popup-anchor" ref={popupBox}>
+            <WordPopup token={openToken} t={t} service={lookup} onClose={() => setLookupIdx(null)} />
+          </div>
+        )}
+      </div>
+      {lookup?.lang === 'vi' && <SentenceTranslation text={sentence.text} t={t} translator={lookup.translator} />}
       {hasWrong && !state.answerShown && <p class="dp-tip">{t('ignoreWordTip')}</p>}
       {splitMode && <p class="dp-tip">{t('splitTip')}</p>}
       <div class="dp-actions">
