@@ -62,6 +62,47 @@ describe('segment', () => {
     expect(out[0]!.words[17]!.text).toBe('w17,');
   });
 
+  describe('shorter chunks at commas (D14)', () => {
+    const texts = (ws: TimedWord[]) => segment(ws).map((x) => x.text);
+
+    it('splits a 16-word sentence at its comma', () => {
+      const ws = words('If you answered yes to these questions, the therapists at Wilton Clinic are here to help.');
+      const out = segment(ws);
+      expect(out.map((x) => x.text)).toEqual(['If you answered yes to these questions,', 'the therapists at Wilton Clinic are here to help.']);
+      expect(out.map((x) => x.id)).toEqual([ws[0]!.startMs, ws[7]!.startMs]);
+    });
+
+    it('splits a slow sentence at its comma once it lasts over 6 s', () => {
+      expect(texts(words('One two three four five, six seven eight nine ten.', { stepMs: 700 }))).toEqual([
+        'One two three four five,',
+        'six seven eight nine ten.',
+      ]);
+    });
+
+    it('keeps a long sentence without commas whole', () => {
+      const ws = words(`${Array.from({ length: 19 }, (_, i) => `w${i}`).join(' ')} end.`);
+      expect(segment(ws)).toHaveLength(1);
+    });
+
+    it('keeps a short sentence with a comma whole', () => {
+      expect(texts(words('Well, I think that is right.'))).toEqual(['Well, I think that is right.']);
+    });
+
+    it('does not leave a part shorter than 3 words (Review Focus #2)', () => {
+      const ws = words('Well yes, a b c d e f g h i j end.');
+      expect(ws).toHaveLength(13);
+      expect(segment(ws)).toHaveLength(1);
+    });
+
+    it('splits again while a part is still long', () => {
+      const tokens = Array.from({ length: 22 }, (_, i) => `w${i}`);
+      tokens[4] = 'w4,';
+      tokens[15] = 'w15,';
+      tokens[21] = 'end.';
+      expect(segment(words(tokens.join(' '))).map((x) => x.words.length)).toEqual([5, 11, 6]);
+    });
+  });
+
   it('cuts at pauses for unpunctuated word-level captions and capitalises', () => {
     const a = words('so today i want', { precise: true });
     const b = words('to talk about it', { precise: true, startMs: lastEnd(a) + 900 });
@@ -139,10 +180,11 @@ describe('segment — real fixtures', () => {
   });
 
   it.each(['iG9CE55wbtY.manual.json', 'UF8uR6Z6KLc.manual.json', 'M_RcV4WSc3k.asr.json', '68w4SCbKwLo.asr.json'] as const)(
-    '%s: most sentences end with sentence punctuation',
+    '%s: most sentences end at sentence or clause punctuation (commas since D14)',
     (name) => {
       const out = segment(parseJson3(loadCaptionFixture(name)));
-      const ended = out.filter((s) => isSentenceEnd(s.words[s.words.length - 1]!.text)).length;
+      const last = (x: (typeof out)[number]) => x.words[x.words.length - 1]!.text;
+      const ended = out.filter((x) => isSentenceEnd(last(x)) || /[,;:]["'”’)\]]*$/.test(last(x))).length;
       expect(ended / out.length).toBeGreaterThanOrEqual(0.8);
     },
   );

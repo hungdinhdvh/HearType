@@ -7,6 +7,9 @@ export interface SegmentOptions {
   longPauseMs: number;
   pauseMs: number;
   punctuatedEveryWords: number;
+  /** Over this many words or this long, a sentence is also cut at a comma (`,` `;` `:`), if it has one. */
+  softMaxWords: number;
+  softMaxDurationMs: number;
 }
 
 export const DEFAULT_SEGMENT_OPTIONS: SegmentOptions = {
@@ -16,6 +19,8 @@ export const DEFAULT_SEGMENT_OPTIONS: SegmentOptions = {
   longPauseMs: 1500,
   pauseMs: 600,
   punctuatedEveryWords: 30,
+  softMaxWords: 12,
+  softMaxDurationMs: 6000,
 };
 
 export type SegmentStrategy = 'punctuation' | 'pause' | 'cue';
@@ -117,6 +122,28 @@ function enforceMax(group: TimedWord[], o: SegmentOptions, out: TimedWord[][]): 
   out.push(...done);
 }
 
+/** Cut before index k at the clause end nearest the middle, leaving at least `minWords` on each side; -1 if none. */
+function commaCut(ws: TimedWord[], o: SegmentOptions): number {
+  const mid = ws.length / 2;
+  let best = -1;
+  for (let k = o.minWords; k <= ws.length - o.minWords; k++) {
+    if (CLAUSE_END.test(ws[k - 1]!.text) && (best === -1 || Math.abs(k - mid) < Math.abs(best - mid))) best = k;
+  }
+  return best;
+}
+
+/** Long sentences become shorter chunks at commas, which are easier to write down (D14). Never cuts elsewhere. */
+function softSplit(group: TimedWord[], o: SegmentOptions, out: TimedWord[][]): void {
+  const stack = [group];
+  while (stack.length) {
+    const g = stack.pop()!;
+    const long = g.length > o.softMaxWords || duration(g) > o.softMaxDurationMs;
+    const k = long ? commaCut(g, o) : -1;
+    if (k > 0) stack.push(g.slice(k), g.slice(0, k));
+    else out.push(g);
+  }
+}
+
 function fits(ws: TimedWord[], o: SegmentOptions): boolean {
   return ws.length <= o.maxWords && duration(ws) <= o.maxDurationMs;
 }
@@ -171,8 +198,10 @@ export function segment(words: TimedWord[], opts: Partial<SegmentOptions> = {}):
 
   const bounded: TimedWord[][] = [];
   for (const g of primarySplit(words, strategy, o)) enforceMax(g, o, bounded);
+  const chunks: TimedWord[][] = [];
+  for (const g of bounded) softSplit(g, o, chunks);
 
-  const sentences = mergeShort(bounded, o).map((g) =>
+  const sentences = mergeShort(chunks, o).map((g) =>
     buildSentence(strategy === 'punctuation' ? g : capitalizeFirst(g)),
   );
   return ensureIncreasingIds(sentences);
