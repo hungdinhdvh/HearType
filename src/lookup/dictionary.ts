@@ -1,0 +1,112 @@
+/** What the word popup shows from the dictionary (dictionaryapi.dev), already trimmed for caching. */
+export interface WordInfo {
+  word: string;
+  /** Distinct, in dictionary order, at most 3. */
+  partsOfSpeech: string[];
+  /** UK first, then unlabeled, then US. */
+  ipa: { label: 'uk' | 'us' | null; text: string }[];
+  /** The first definition of each part of speech, at most 3. */
+  definitions: { partOfSpeech: string; text: string }[];
+}
+
+const MAX_PARTS = 3;
+
+interface RawPhonetic {
+  text?: unknown;
+  audio?: unknown;
+}
+interface RawMeaning {
+  partOfSpeech?: unknown;
+  definitions?: { definition?: unknown }[];
+}
+interface RawEntry {
+  word?: unknown;
+  phonetic?: unknown;
+  phonetics?: RawPhonetic[];
+  meanings?: RawMeaning[];
+}
+
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+
+/** The region of a phonetic, from its audio file name (`…-uk.mp3`, `…-us.mp3`); the files themselves are not used. */
+function regionOf(audio: unknown): 'uk' | 'us' | null {
+  const m = typeof audio === 'string' ? /-(uk|us)\.mp3$/i.exec(audio) : null;
+  return m ? (m[1]!.toLowerCase() as 'uk' | 'us') : null;
+}
+
+function pickIpa(entries: RawEntry[]): WordInfo['ipa'] {
+  let uk: string | null = null;
+  let us: string | null = null;
+  const unlabeled: string[] = [];
+  for (const e of entries) {
+    for (const p of e.phonetics ?? []) {
+      const text = str(p.text);
+      if (!text) continue;
+      const region = regionOf(p.audio);
+      if (region === 'uk') uk ??= text;
+      else if (region === 'us') us ??= text;
+      else unlabeled.push(text);
+    }
+  }
+  if (!uk && !us && unlabeled.length === 0) {
+    for (const e of entries) {
+      const text = str(e.phonetic);
+      if (text) unlabeled.push(text);
+    }
+  }
+  // Labels are what learners want; unlabeled ones only fill in when a region is missing.
+  const room = 2 - (uk ? 1 : 0) - (us ? 1 : 0);
+  const extra = [...new Set(unlabeled)].filter((t) => t !== uk && t !== us).slice(0, room);
+  return [
+    ...(uk ? [{ label: 'uk' as const, text: uk }] : []),
+    ...extra.map((text) => ({ label: null, text })),
+    ...(us ? [{ label: 'us' as const, text: us }] : []),
+  ];
+}
+
+/** The dictionary's answer for one word, or null when it has none (a 404 body, an empty list, anything else). */
+export function parseEntries(json: unknown): WordInfo | null {
+  if (!Array.isArray(json) || json.length === 0) return null;
+  const entries = json.filter((e): e is RawEntry => typeof e === 'object' && e !== null);
+  const word = entries.map((e) => str(e.word)).find((w) => w !== null);
+  if (!word) return null;
+
+  const definitions: WordInfo['definitions'] = [];
+  for (const e of entries) {
+    for (const m of e.meanings ?? []) {
+      const pos = str(m.partOfSpeech);
+      const text = str(m.definitions?.[0]?.definition);
+      if (!pos || !text || definitions.some((d) => d.partOfSpeech === pos)) continue;
+      if (definitions.length < MAX_PARTS) definitions.push({ partOfSpeech: pos, text });
+    }
+  }
+  return { word, partsOfSpeech: definitions.map((d) => d.partOfSpeech), ipa: pickIpa(entries), definitions };
+}
+
+const EDGE = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu;
+
+/** The token without punctuation at either end, case kept: what the popup shows as its heading. */
+export function trimToken(token: string): string {
+  return token.normalize('NFC').replace(/[’‘]/g, "'").replace(EDGE, '');
+}
+
+/** The form sent to the dictionary: trimmed, lowercase (except "I"); null when there is no letter to look up. */
+export function lookupKey(token: string): string | null {
+  const word = trimToken(token);
+  if (!/\p{L}/u.test(word)) return null;
+  return word === 'I' ? word : word.toLowerCase();
+}
+
+/** Likely base forms to try when the dictionary has no entry for an inflected word; the first matching rule wins. */
+export function baseForms(word: string): string[] {
+  const cut = (n: number) => word.slice(0, word.length - n);
+  let forms: string[] = [];
+  if (word.endsWith("'s")) forms = [cut(2)];
+  else if (word.endsWith('ies')) forms = [`${cut(3)}y`];
+  else if (word.endsWith('es')) forms = [cut(2), cut(1)];
+  else if (word.endsWith('s') && !word.endsWith('ss')) forms = [cut(1)];
+  else if (word.endsWith('ied')) forms = [`${cut(3)}y`];
+  else if (word.endsWith('ed')) forms = [cut(2), cut(1)];
+  else if (word.endsWith('ing')) forms = [cut(3), `${cut(3)}e`];
+  return [...new Set(forms)].filter((f) => f.length >= 2).slice(0, 2);
+}
