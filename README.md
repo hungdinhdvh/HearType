@@ -63,6 +63,8 @@ Khi YouTube đổi định dạng và cần lấy lại fixture:
 ### Luồng luyện
 
 - [ ] Nút "✎ Luyện chép" nằm đầu hàng nút của YouTube (trước 👍), cao bằng và thẳng hàng với các nút đó.
+- [ ] Bấm vài video đề xuất, dùng Back / Forward của trình duyệt: nút "✎ Luyện chép" vẫn ở đầu hàng nút, chỉ có một nút; 👍 / 👎 / Chia sẻ của YouTube vẫn bấm được.
+- [ ] Thu hẹp cửa sổ dần: hàng nút YouTube không bị đè hay cắt mất nút "✎ Luyện chép".
 - [ ] Mở khung: vào tab "Chép chính tả", video dừng ở đầu câu 1 (`1 / N`), chưa tự phát; phụ đề trên video bị ẩn.
 - [ ] Thanh phát câu: bấm ▶ phát câu và tự dừng cuối câu; ⏸ tạm dừng giữa câu, bấm ▶ tiếp tục từ đó; hết câu bấm ▶ phát lại từ đầu; kéo thanh tua trong phạm vi câu vẫn tự dừng cuối câu.
 - [ ] `Ctrl` nghe lại câu từ đầu. Gõ rồi `Enter`: từ đúng màu xanh, từ sai đầu tiên hiện đủ chữ (màu đỏ, kèm dấu câu), các từ sai sau nó là `***`. Sửa từ đó rồi `Enter` thì từ sai kế tiếp hiện ra.
