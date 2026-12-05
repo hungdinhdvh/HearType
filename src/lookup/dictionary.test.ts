@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { baseForms, lookupKey, parseEntries, trimToken } from './dictionary';
+import { describe, expect, it, vi } from 'vitest';
+import { baseForms, DICTIONARY_URL, lookupKey, lookupWord, parseEntries, trimToken, type WordInfo } from './dictionary';
 
 const fixture = (word: string): unknown =>
   JSON.parse(readFileSync(resolve(process.cwd(), `tests/fixtures/dictionary/${word}.json`), 'utf8'));
@@ -113,5 +113,67 @@ describe('baseForms', () => {
     ['go', []],
   ])('%s → %j', (word, forms) => {
     expect(baseForms(word)).toEqual(forms);
+  });
+});
+
+describe('lookupWord', () => {
+  const memoryCache = () => {
+    const map = new Map<string, WordInfo | 'not-found'>();
+    return { map, get: async (w: string) => map.get(w), put: async (w: string, v: WordInfo | 'not-found') => void map.set(w, v) };
+  };
+  const response = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+  const fakeFetch = (routes: Record<string, unknown>) =>
+    vi.fn(async (input: RequestInfo | URL) => {
+      const word = decodeURIComponent(String(input).slice(DICTIONARY_URL.length));
+      return word in routes ? response(200, routes[word]) : response(404, { title: 'No Definitions Found' });
+    });
+
+  it('fetches the trimmed lowercase word once and serves it from the cache afterwards', async () => {
+    const cache = memoryCache();
+    const fetch = fakeFetch({ tasks: fixture('tasks') });
+    const first = await lookupWord('Tasks,', { fetch, cache });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(String(fetch.mock.calls[0]![0])).toBe('https://api.dictionaryapi.dev/api/v2/entries/en/tasks');
+    expect(first).toMatchObject({ word: 'tasks', partsOfSpeech: ['noun', 'verb'] });
+    expect(cache.map.get('tasks')).toEqual(first);
+    expect(await lookupWord('tasks', { fetch, cache })).toEqual(first);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('tries base forms after a 404 and caches the result under the word looked up', async () => {
+    const cache = memoryCache();
+    const fetch = fakeFetch({ answer: fixture('hard') });
+    const result = await lookupWord('answered', { fetch, cache });
+    expect(fetch.mock.calls.map((c) => String(c[0]).slice(DICTIONARY_URL.length))).toEqual(['answered', 'answer']);
+    expect(result).toMatchObject({ word: 'hard' });
+    expect(cache.map.get('answered')).toEqual(result);
+  });
+
+  it('gives up after three requests and caches "not-found"', async () => {
+    const cache = memoryCache();
+    const fetch = fakeFetch({});
+    expect(await lookupWord('making', { fetch, cache })).toBe('not-found');
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(cache.map.get('making')).toBe('not-found');
+  });
+
+  it('rejects on a server error or a network failure without caching', async () => {
+    const cache = memoryCache();
+    await expect(lookupWord('hard', { fetch: vi.fn(async () => response(500, {})), cache })).rejects.toThrow();
+    await expect(
+      lookupWord('hard', {
+        fetch: vi.fn(async () => {
+          throw new TypeError('Failed to fetch');
+        }),
+        cache,
+      }),
+    ).rejects.toThrow();
+    expect(cache.map.size).toBe(0);
+  });
+
+  it('does not fetch tokens without letters', async () => {
+    const fetch = fakeFetch({});
+    expect(await lookupWord('42', { fetch, cache: memoryCache() })).toBe('not-found');
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

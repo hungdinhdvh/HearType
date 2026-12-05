@@ -110,3 +110,35 @@ export function baseForms(word: string): string[] {
   else if (word.endsWith('ing')) forms = [cut(3), `${cut(3)}e`];
   return [...new Set(forms)].filter((f) => f.length >= 2).slice(0, 2);
 }
+
+export const DICTIONARY_URL = 'https://api.dictionaryapi.dev/api/v2/entries/en/';
+
+export interface LookupDeps {
+  fetch: (input: string) => Promise<Response>;
+  cache: { get(word: string): Promise<WordInfo | 'not-found' | undefined>; put(word: string, value: WordInfo | 'not-found'): Promise<void> };
+}
+
+/**
+ * The dictionary entry for a token of the sentence, from the cache or dictionaryapi.dev (only the word is sent).
+ * On a 404 it tries up to two base forms; "not-found" is cached too. Rejects on network and server errors,
+ * which are not cached.
+ */
+export async function lookupWord(token: string, deps: LookupDeps): Promise<WordInfo | 'not-found'> {
+  const key = lookupKey(token);
+  if (!key) return 'not-found';
+  const cached = await deps.cache.get(key);
+  if (cached !== undefined) return cached;
+
+  for (const candidate of [key, ...baseForms(key)]) {
+    const res = await deps.fetch(DICTIONARY_URL + encodeURIComponent(candidate));
+    if (res.status === 404) continue;
+    if (!res.ok) throw new Error(`Dictionary answered ${res.status}`);
+    const info = parseEntries(await res.json());
+    if (info) {
+      await deps.cache.put(key, info);
+      return info;
+    }
+  }
+  await deps.cache.put(key, 'not-found');
+  return 'not-found';
+}
