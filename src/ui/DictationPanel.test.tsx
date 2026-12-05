@@ -63,6 +63,28 @@ describe('DictationPanel', () => {
     expect(props.dispatch).toHaveBeenCalledWith({ type: 'input', value: 'so' });
   });
 
+  it('offers Next when the answer is shown and the box holds only punctuation', () => {
+    renderPanel({ state: sessionOf([EXAMPLE, 'Second one here.'], { type: 'reveal' }, { type: 'input', value: ' . ' }) });
+    expect(screen.getByText(`${t('next')} →`)).toBeTruthy();
+  });
+
+  it.each(['hint', 'check', 'replay', 'reveal'] as const)('puts focus back in the answer box after clicking %s', (key) => {
+    renderPanel({ state: sessionOf([EXAMPLE, 'Second one here.']) });
+    const box = screen.getByPlaceholderText(t('inputPlaceholder'));
+    const button = screen.getByText((text) => text.includes(t(key)), { selector: 'button' });
+    button.focus();
+    fireEvent.click(button);
+    expect(document.activeElement).toBe(box);
+  });
+
+  it('puts focus back in the answer box after picking a speed', () => {
+    renderPanel({ state: sessionOf([EXAMPLE]) });
+    const button = screen.getByText('0.5×');
+    button.focus();
+    fireEvent.click(button);
+    expect(document.activeElement).toBe(screen.getByPlaceholderText(t('inputPlaceholder')));
+  });
+
   it('wires the action buttons', () => {
     const { props } = renderPanel({ state: sessionOf([EXAMPLE, 'Second one here.']) });
     fireEvent.click(screen.getByText(t('check')));

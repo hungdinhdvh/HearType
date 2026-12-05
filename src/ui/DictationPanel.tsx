@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { TrackKind } from '../captions/types';
 import type { T } from '../i18n';
 import { hasVietnameseDiacritics } from '../scoring/ime';
-import { currentSentence } from '../session/reducer';
+import { canAdvance as canAdvanceNow, currentSentence } from '../session/reducer';
 import { computeStats } from '../session/stats';
 import type { SessionAction, SessionState } from '../session/types';
 import type { Layout, PlaybackRate } from '../storage/schema';
@@ -75,8 +75,13 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
     </div>
   );
 
+  /** After any button click, typing goes on in the answer box (otherwise keys hit the button). */
+  const refocus = (e: MouseEvent) => {
+    if (e.target instanceof Element && e.target.closest('button')) input.current?.focus({ preventScroll: true });
+  };
+
   const root = (children: JSX.Element | (JSX.Element | false | null)[]) => (
-    <div class={`dp-panel dp-layout-${p.layout}`} data-theme={p.dark ? 'dark' : 'light'}>
+    <div class={`dp-panel dp-layout-${p.layout}`} data-theme={p.dark ? 'dark' : 'light'} onClick={refocus}>
       {children}
     </div>
   );
@@ -95,9 +100,7 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
   const tokens = sentence.words.map((w) => w.text);
   const stats = computeStats(state.progress, state.sentences.length);
   const isLast = state.index === state.sentences.length - 1;
-  const canAdvance =
-    (state.lastCheck?.allCorrect === true && state.checkedInput === state.input) ||
-    (state.answerShown && state.input.trim() === '');
+  const canAdvance = canAdvanceNow(state);
   const hasWrong = state.lastCheck?.statuses.includes('wrong') ?? false;
   const listVisible = p.layout === 'side' || listOpen;
 

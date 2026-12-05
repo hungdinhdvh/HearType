@@ -2,6 +2,7 @@ import { applyEdits, type SegEdit } from '../captions/edits';
 import type { Sentence, TrackKind, TrackRef } from '../captions/types';
 import { checkAnswer } from '../scoring/check';
 import { letterCount } from '../scoring/mask';
+import { canonicalize } from '../scoring/normalize';
 import type { VideoProgress } from '../storage/schema';
 import type { SentenceProgress, SessionAction, SessionEffect, SessionState } from './types';
 
@@ -14,6 +15,16 @@ const tokensOf = (s: Sentence) => s.words.map((w) => w.text);
 
 export function currentSentence(s: SessionState): Sentence {
   return s.sentences[s.index]!;
+}
+
+/** Nothing to score: empty, spaces or punctuation only (Review Focus #1). */
+function isBlank(input: string): boolean {
+  return canonicalize(input.trim().split(/\s+/)).length === 0;
+}
+
+/** Enter moves on: the checked input is all correct and unchanged, or the answer is shown and the box is blank. */
+export function canAdvance(s: SessionState): boolean {
+  return (s.lastCheck?.allCorrect === true && s.checkedInput === s.input) || (s.answerShown && isBlank(s.input));
 }
 
 /** Moves to sentence `index` and resets the per-sentence UI state. */
@@ -77,10 +88,13 @@ function check(s: SessionState): Result {
   return { state, effects: [PERSIST] };
 }
 
+/** The first word (the first wrong one, after a check) that still has letters to show; -1 if none. */
 function hintTarget(s: SessionState): number {
   const words = currentSentence(s).words;
-  if (s.lastCheck) return s.lastCheck.statuses.indexOf('wrong');
-  return words.findIndex((w) => letterCount(w.text) > 0);
+  const statuses = s.lastCheck?.statuses;
+  return words.findIndex(
+    (w, i) => (!statuses || statuses[i] === 'wrong') && (s.hints[i] ?? 0) < letterCount(w.text),
+  );
 }
 
 function rebuild(s: SessionState, edit: SegEdit): SessionState | null {
@@ -100,10 +114,8 @@ export function reduce(s: SessionState, a: SessionAction): Result {
       return unchanged({ ...s, input: a.value });
 
     case 'enter': {
-      const canAdvance =
-        (s.lastCheck?.allCorrect === true && s.checkedInput === s.input) || (s.answerShown && s.input.trim() === '');
-      if (canAdvance) return isLast ? unchanged(s) : moveTo(s, s.index + 1);
-      if (s.input.trim() === '') return unchanged(s);
+      if (canAdvance(s)) return isLast ? unchanged(s) : moveTo(s, s.index + 1);
+      if (isBlank(s.input)) return unchanged(s);
       return check(s);
     }
 

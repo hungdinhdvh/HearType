@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createSession, currentSentence, reduce, toVideoProgress } from './reducer';
+import { canAdvance, createSession, currentSentence, reduce, toVideoProgress } from './reducer';
 import { sentences } from './test-helpers';
 import type { SessionAction, SessionState } from './types';
 
@@ -75,6 +75,18 @@ describe('enter', () => {
     expect(r.effects).toEqual([]);
     expect(r.state.progress).toEqual({});
   });
+  it.each(['.', '!!!', "'", ' - ', '?!'])('treats punctuation-only input %j like empty input (Review Focus #1)', (value) => {
+    const s = run(fresh(), type(value)).state;
+    const r = reduce(s, ENTER);
+    expect(r.state).toBe(s);
+    expect(r.effects).toEqual([]);
+    expect(r.state.progress).toEqual({});
+  });
+  it('moves on from a revealed sentence when the box holds only punctuation', () => {
+    const { state } = run(fresh(), { type: 'reveal' }, type('.'), ENTER);
+    expect(state.index).toBe(1);
+    expect(canAdvance(run(fresh(), { type: 'reveal' }, type(' . ')).state)).toBe(true);
+  });
   it('moves on from a revealed sentence with an empty box, keeping it revealed', () => {
     const { state, effects } = run(fresh(), { type: 'reveal' }, ENTER);
     expect(state.index).toBe(1);
@@ -103,6 +115,14 @@ describe('hint', () => {
   });
   it('targets the first word before any check', () => {
     expect(run(fresh(), { type: 'hint' }).state.hints).toEqual({ 0: 1 });
+  });
+  it('moves to the next word once the first is fully shown, before any check', () => {
+    expect(run(fresh(), { type: 'hint' }, { type: 'hint' }, { type: 'hint' }).state.hints).toEqual({ 0: 1, 1: 2 });
+  });
+  it('moves to the next wrong word once the first wrong word is fully shown', () => {
+    const hints = Array.from({ length: 5 }, (): SessionAction => ({ type: 'hint' }));
+    const { state } = run(fresh(), type('I want hme today'), ENTER, ...hints);
+    expect(state.hints).toEqual({ 1: 4, 2: 1 });
   });
 });
 
