@@ -56,7 +56,7 @@ Khi YouTube đổi định dạng và cần lấy lại fixture:
 - [ ] Video có phụ đề do người làm (ví dụ một bài TED): chia câu đúng ở dấu chấm, có nhãn "Phụ đề do người làm".
 - [ ] Video chỉ có phụ đề tự động: có nhãn "Phụ đề tự động…", câu có độ dài hợp lý, chữ đầu câu viết hoa.
 - [ ] Video không có phụ đề tiếng Anh: khung hiện "Video này không có phụ đề tiếng Anh", không có ô gõ.
-- [ ] Video có quảng cáo: bấm "Luyện chép" khi quảng cáo đang chạy, rồi phát câu sau khi hết quảng cáo; câu dừng đúng cuối câu.
+- [ ] Video có quảng cáo: bấm "Luyện chép" khi quảng cáo đang chạy. Quảng cáo không bị tua hay dừng; hết quảng cáo thì phụ đề tải xong và video dừng ở đầu câu 1. Phát câu: câu dừng đúng cuối câu.
 - [ ] Video có lồng tiếng tự động nhưng nói tiếng Anh: không có cảnh báo "không nói tiếng Anh".
 
 ### Luồng luyện
@@ -76,6 +76,8 @@ Khi YouTube đổi định dạng và cần lấy lại fixture:
 - [ ] Cửa sổ hẹp (YouTube chuyển sang một cột): khung nằm dưới video.
 - [ ] Toàn màn hình: khung ẩn; thoát toàn màn hình thì khung hiện lại.
 - [ ] Nút ⇄: đổi giữa cột phải và dưới video; lựa chọn được nhớ cho video sau.
+- [ ] Bố cục dưới video, mở danh sách câu, sang vài câu: trang không tự cuộn làm video trôi khỏi màn hình.
+- [ ] Bấm Kiểm tra / Gợi ý / tốc độ bằng chuột rồi gõ tiếp: chữ vào ô gõ.
 - [ ] Giao diện sáng và tối của YouTube: khung và nút đổi màu theo.
 - [ ] Bật bộ gõ Telex và gõ: hiện nhắc "Có vẻ bạn đang bật bộ gõ tiếng Việt"; `Enter` khi đang gõ dở chữ có dấu không kiểm tra.
 
@@ -83,8 +85,9 @@ Khi YouTube đổi định dạng và cần lấy lại fixture:
 
 - [ ] Luyện vài câu, tải lại trang, bấm "Luyện chép": hỏi "Tiếp tục từ câu N?"; Tiếp tục và Học lại từ đầu đều đúng.
 - [ ] Thoát khi CC đang tắt từ trước: nút CC trở về trạng thái tắt; mở video khác thì phụ đề không tự bật.
+- [ ] CC đang tắt, bấm "Luyện chép", đợi tải xong rồi đóng tab giữa chừng. Mở video khác: phụ đề vẫn tắt.
 - [ ] Popup: liệt kê video đã học (mới nhất trước), % hoàn thành, độ chính xác, ✓ khi xong.
-- [ ] Bấm một video trong popup: mở tab mới và tự vào chế độ luyện, không hỏi tiếp tục.
+- [ ] Bấm một video trong popup: mở tab mới và tự vào chế độ luyện, không hỏi tiếp tục. Chỉ có một khung, nằm đúng bố cục đã chọn.
 - [ ] Xóa tiến độ một video trong popup. Đổi ngôn ngữ giao diện: popup và khung luyện đổi theo.
 
 ### Không ảnh hưởng YouTube khi không luyện
