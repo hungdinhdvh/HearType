@@ -397,7 +397,7 @@ input[type='range']:focus-visible {
   top: 100%;
   left: 0;
   z-index: 30;
-  width: min(300px, 100%);
+  width: min(360px, 100%);
 }
 
 .dp-word-popup {
@@ -416,22 +416,14 @@ input[type='range']:focus-visible {
 
 .dp-popup-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .dp-popup-word {
   font-size: 16px;
   font-weight: 500;
-}
-
-.dp-popup-base {
-  color: var(--dp-text-2);
-}
-
-.dp-popup-pos {
-  flex: 1;
-  color: var(--dp-text-2);
 }
 
 .dp-popup-close {
@@ -441,8 +433,7 @@ input[type='range']:focus-visible {
 
 .dp-popup-listen {
   display: flex;
-  gap: 8px;
-  margin: 8px 0 4px;
+  gap: 6px;
 }
 
 .dp-popup-row,
@@ -459,22 +450,90 @@ input[type='range']:focus-visible {
   font-weight: 500;
 }
 
-.dp-popup-defs {
+.dp-popup-body {
+  max-height: min(320px, 55vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-top: 6px;
+  padding-right: 2px;
+}
+
+.dp-popup-entry + .dp-popup-entry {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dp-border);
+}
+
+.dp-popup-pos-head {
+  margin-bottom: 2px;
+}
+
+.dp-popup-pos-title {
+  font-weight: 500;
+}
+
+.dp-popup-headnote,
+.dp-popup-qualifier,
+.dp-popup-base-ipa {
+  color: var(--dp-text-2);
+  font-style: italic;
+}
+
+.dp-popup-senses {
   margin: 2px 0 0;
-  padding-left: 18px;
+  padding-left: 20px;
+}
+
+.dp-popup-senses > li + li {
+  margin-top: 4px;
+}
+
+.dp-popup-examples {
+  margin: 2px 0 0;
+  padding-left: 14px;
+  list-style: none;
+  color: var(--dp-text-2);
+}
+
+.dp-popup-idioms {
+  margin-top: 6px;
+}
+
+.dp-popup-idioms > summary {
+  cursor: pointer;
+  color: var(--dp-text-2);
+  font-weight: 500;
+}
+
+.dp-popup-idiom-list {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+
+.dp-popup-idiom-list > li + li {
+  margin-top: 2px;
+}
+
+.dp-popup-base-section {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dp-border);
+}
+
+.dp-popup-base-head {
+  margin-bottom: 4px;
+  color: var(--dp-text-2);
 }
 
 .dp-popup-source {
   margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--dp-border);
   color: var(--dp-text-2);
 }
 
 .dp-popup-source a {
   color: inherit;
-}
-
-.dp-popup-defs em {
-  color: var(--dp-text-2);
 }
 
 /* ---------- Sentence translation (Vietnamese UI) ---------- */

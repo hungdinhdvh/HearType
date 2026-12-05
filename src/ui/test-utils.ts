@@ -42,12 +42,17 @@ export class FakeClock implements PlaybackClock {
 export function fakeLookupService(lang: Lang = 'vi') {
   return {
     lang,
-    lookup: vi.fn(async (token: string): Promise<WordInfo | 'not-found'> => ({
-      word: token.toLowerCase().replace(/[^a-z']/g, ''),
-      partsOfSpeech: ['noun'],
-      ipa: [{ label: 'uk' as const, text: '/x/' }],
-      definitions: [{ partOfSpeech: 'noun', text: 'A thing.' }],
-    })),
+    lookup: vi.fn(async (token: string): Promise<WordInfo | 'not-found'> => {
+      const word = token.toLowerCase().replace(/[^a-z']/g, '');
+      return {
+        word,
+        sourceLang: lang,
+        sourceUrl: `https://${lang}.wiktionary.org/wiki/${word}`,
+        ipa: [{ label: 'uk' as const, text: '/x/' }],
+        audio: {},
+        entries: [{ partOfSpeech: lang === 'vi' ? 'Danh từ' : 'noun', senses: [{ text: 'A thing.', examples: [] }], idioms: [] }],
+      };
+    }),
     translator: {
       availability: vi.fn(async (): Promise<TranslatorState> => 'available'),
       translate: vi.fn(async (text: string) => `vi:${text}`),

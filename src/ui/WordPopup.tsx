@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { MessageKey, T } from '../i18n';
-import { lookupKey, trimToken, type WordInfo } from '../lookup/dictionary';
+import { trimToken, type IpaItem, type PosEntry, type WordInfo } from '../lookup/dictionary';
 import type { LookupService } from '../lookup/service';
 import type { Accent } from '../lookup/speech';
 
@@ -28,8 +28,6 @@ const POS_KEYS: Record<string, MessageKey> = {
 };
 const posLabel = (pos: string, t: T) => (POS_KEYS[pos] ? t(POS_KEYS[pos]) : pos);
 
-/** dictionaryapi.dev serves Wiktionary's data, licensed CC BY-SA 3.0, which asks for this credit. */
-const WIKTIONARY_URL = 'https://en.wiktionary.org/wiki/';
 const LICENSE_URL = 'https://creativecommons.org/licenses/by-sa/3.0/';
 
 const ACCENTS: { accent: Accent; label: MessageKey; text: string }[] = [
@@ -51,12 +49,67 @@ interface Tagged<V> {
   value: V;
 }
 
-/** What a word of a finished sentence sounds like (UK/US), its IPA, parts of speech and meaning. */
+const formatIpa = (items: IpaItem[]): string =>
+  items.map((i) => (i.label ? `${i.label.toUpperCase()} ${i.text}` : i.text)).join(' · ');
+
+function PosEntriesView(p: { entries: PosEntry[]; sourceLang: 'vi' | 'en'; t: T }): JSX.Element | null {
+  if (p.entries.length === 0) return null;
+  return (
+    <>
+      {p.entries.map((entry, idx) => (
+        <div class="dp-popup-entry" key={`${entry.partOfSpeech}-${idx}`}>
+          <div class="dp-popup-pos-head">
+            <strong class="dp-popup-pos-title">
+              {p.sourceLang === 'en' ? posLabel(entry.partOfSpeech, p.t) : entry.partOfSpeech}
+            </strong>
+            {entry.headwordNote && <span class="dp-popup-headnote"> ({entry.headwordNote})</span>}
+          </div>
+          {entry.senses.length > 0 && (
+            <ol class="dp-popup-senses">
+              {entry.senses.map((s, sIdx) => (
+                <li key={sIdx}>
+                  {s.qualifier && <span class="dp-popup-qualifier">({s.qualifier}) </span>}
+                  {s.text}
+                  {s.examples.length > 0 && (
+                    <ul class="dp-popup-examples">
+                      {s.examples.map((ex, eIdx) => (
+                        <li key={eIdx}>
+                          <em lang="en">{ex.text}</em>
+                          {ex.translation ? ` — ${ex.translation}` : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              ))}
+            </ol>
+          )}
+          {entry.idioms.length > 0 && (
+            <details class="dp-popup-idioms">
+              <summary>{p.t('idiomsCount', { n: entry.idioms.length })}</summary>
+              <ul class="dp-popup-idiom-list">
+                {entry.idioms.map((id, iIdx) => (
+                  <li key={iIdx}>
+                    <strong lang="en">{id.phrase}</strong>: {id.meaning}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** Detailed Wiktionary popup: UK/US audio (with device TTS fallback), IPA, all senses, examples, idioms and base entry. */
 export function WordPopup(p: WordPopupProps): JSX.Element {
   const { t, service, token } = p;
   const word = trimToken(token);
   const [entry, setEntry] = useState<Tagged<Entry> | null>(null);
   const [meaning, setMeaning] = useState<Tagged<Meaning> | null>(null);
+
+  useEffect(() => () => service.speech.stop(), [token, service]);
 
   useEffect(() => {
     let live = true;
@@ -69,16 +122,20 @@ export function WordPopup(p: WordPopupProps): JSX.Element {
     };
   }, [token, service]);
 
+  const e: Entry = entry?.token === token ? entry.value : { kind: 'loading' };
+  const needsTranslator =
+    service.lang === 'vi' &&
+    Boolean(word) &&
+    e.kind !== 'loading' &&
+    (e.kind !== 'found' || e.info.sourceLang === 'en');
+
   useEffect(() => {
-    // An English UI shows the dictionary's definitions and never touches the Translator.
-    if (service.lang !== 'vi' || !word) return;
+    if (!needsTranslator) return;
     let live = true;
     const { translator } = service;
     void translator.availability().then((state) => {
       if (!live) return;
-      // No Translator here (older Chrome, or none in this world): the English definitions stand in.
       if (state === 'unavailable') return setMeaning({ token, value: { kind: 'unavailable' } });
-      // The click that opened the popup lets Chrome fetch the language pack the first time.
       if (state !== 'available') setMeaning({ token, value: { kind: 'downloading' } });
       translator.translate(word).then(
         (text) => live && setMeaning({ token, value: { kind: 'text', text } }),
@@ -88,15 +145,13 @@ export function WordPopup(p: WordPopupProps): JSX.Element {
     return () => {
       live = false;
     };
-  }, [token, service]);
+  }, [token, service, needsTranslator, word]);
 
-  const e: Entry = entry?.token === token ? entry.value : { kind: 'loading' };
   const m: Meaning = meaning?.token === token ? meaning.value : { kind: 'none' };
   const info = e.kind === 'found' ? e.info : null;
-  /** The dictionary only knew a base form ("answered" → "answer"): its IPA is that word's, so name it. */
-  const base = info && info.word.toLowerCase() !== lookupKey(token)?.toLowerCase() ? info.word : null;
   const status: MessageKey | null =
     e.kind === 'loading' ? 'lookupLoading' : e.kind === 'not-found' ? 'lookupNotFound' : e.kind === 'failed' ? 'lookupFailed' : null;
+  const creditUrl = info ? (info.entries.length > 0 ? info.sourceUrl : (info.base?.sourceUrl ?? info.sourceUrl)) : null;
 
   return (
     <div class="dp-word-popup" data-testid="word-popup" role="dialog" aria-label={word}>
@@ -104,68 +159,64 @@ export function WordPopup(p: WordPopupProps): JSX.Element {
         <strong class="dp-popup-word" data-testid="popup-word">
           {word}
         </strong>
-        {base && (
-          <span class="dp-popup-base" data-testid="popup-base">
-            → {base}
-          </span>
-        )}
-        {info && info.partsOfSpeech.length > 0 && (
-          <span class="dp-popup-pos" data-testid="popup-pos">
-            {info.partsOfSpeech.map((pos) => posLabel(pos, t)).join(', ')}
-          </span>
-        )}
+        <div class="dp-popup-listen">
+          {ACCENTS.map(({ accent, label, text }) => {
+            const audioUrl = info?.audio[accent];
+            return (
+              <button
+                type="button"
+                key={accent}
+                class="dp-btn"
+                aria-label={t(label)}
+                title={t(label)}
+                disabled={!audioUrl && !service.speech.canSpeak(accent)}
+                onClick={() => service.speech.speak(word, accent, audioUrl)}
+              >
+                🔊 {text}
+              </button>
+            );
+          })}
+        </div>
         <button type="button" class="dp-icon-btn dp-popup-close" aria-label={t('closePopup')} title={t('closePopup')} onClick={p.onClose}>
           ✕
         </button>
       </div>
-      <div class="dp-popup-listen">
-        {ACCENTS.map(({ accent, label, text }) => (
-          <button
-            type="button"
-            key={accent}
-            class="dp-btn"
-            aria-label={t(label)}
-            title={t(label)}
-            disabled={!service.speech.canSpeak(accent)}
-            onClick={() => service.speech.speak(word, accent)}
-          >
-            🔊 {text}
-          </button>
-        ))}
-      </div>
-      {status && (
-        <div class="dp-popup-status" role="status">
-          {t(status)}
-        </div>
-      )}
       {info && info.ipa.length > 0 && (
         <div class="dp-popup-row" data-testid="popup-ipa">
-          <span class="dp-popup-label">{t('ipa')}</span>{' '}
-          {info.ipa.map((i) => (i.label ? `${i.label.toUpperCase()} ${i.text}` : i.text)).join(' · ')}
+          <span class="dp-popup-label">{t('ipa')}</span> {formatIpa(info.ipa)}
         </div>
       )}
-      {service.lang === 'vi' && m.kind !== 'none' && m.kind !== 'unavailable' && (
-        <div class="dp-popup-row" data-testid="popup-meaning">
-          <span class="dp-popup-label">{t('meaning')}:</span>{' '}
-          {m.kind === 'text' ? m.text : t(m.kind === 'downloading' ? 'translationDownloading' : 'translationFailed')}
-        </div>
-      )}
-      {(service.lang === 'en' || m.kind === 'unavailable') && info && info.definitions.length > 0 && (
-        <div class="dp-popup-row" data-testid="popup-meaning">
-          <span class="dp-popup-label">{t('meaning')}</span>
-          <ul class="dp-popup-defs">
-            {info.definitions.map((d) => (
-              <li key={d.partOfSpeech}>
-                <em>{posLabel(d.partOfSpeech, t)}</em> — {d.text}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {info && (
+      <div class="dp-popup-body" data-testid="popup-body" tabIndex={0}>
+        {status && (
+          <div class="dp-popup-status" role="status">
+            {t(status)}
+          </div>
+        )}
+        {needsTranslator && m.kind !== 'none' && m.kind !== 'unavailable' && (
+          <div class="dp-popup-row" data-testid="popup-meaning">
+            <span class="dp-popup-label">{t('meaning')}:</span>{' '}
+            {m.kind === 'text' ? m.text : t(m.kind === 'downloading' ? 'translationDownloading' : 'translationFailed')}
+          </div>
+        )}
+        {info && <PosEntriesView entries={info.entries} sourceLang={info.sourceLang} t={t} />}
+        {info?.base && (
+          <div class="dp-popup-base-section" data-testid="popup-base">
+            <div class="dp-popup-base-head">
+              → <strong>{info.base.word}</strong>
+              {info.base.ipa.length > 0 && <span class="dp-popup-base-ipa"> {formatIpa(info.base.ipa)}</span>}
+            </div>
+            <PosEntriesView
+              entries={info.base.entries}
+              sourceLang={info.base.sourceUrl.includes('vi.wiktionary.org') ? 'vi' : 'en'}
+              t={t}
+            />
+          </div>
+        )}
+      </div>
+      {creditUrl && (
         <div class="dp-popup-source" data-testid="popup-source">
           {t('dictionarySource')}:{' '}
-          <a href={WIKTIONARY_URL + encodeURIComponent(info.word)} target="_blank" rel="noopener noreferrer">
+          <a href={creditUrl} target="_blank" rel="noopener noreferrer">
             Wiktionary
           </a>
           {' · '}
