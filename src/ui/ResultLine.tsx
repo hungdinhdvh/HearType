@@ -27,7 +27,8 @@ export function ResultLine(p: ResultLineProps) {
       return <span class="dp-word dp-word-ok">{token}</span>;
     }
     if (status === 'ignored') return <span class="dp-word dp-word-ignored">{token}</span>;
-    const masked = maskToken(token, p.hints[i] ?? 0);
+    const shown = p.hints[i] ?? 0;
+    const masked = shown >= letterCount(token) ? token : maskToken(token, shown);
     if (status === 'wrong') {
       return (
         <button type="button" class="dp-word dp-word-bad" title={p.ignoreTitle} onClick={() => p.onIgnore(i)}>

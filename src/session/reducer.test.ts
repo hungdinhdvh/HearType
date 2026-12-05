@@ -106,12 +106,12 @@ describe('enter', () => {
 });
 
 describe('hint', () => {
-  it('reveals letters of the first wrong word, up to its length', () => {
-    let { state, effects } = run(fresh(), { type: 'goto', index: 1 }, type('it change my life'), ENTER, { type: 'hint' }, { type: 'hint' });
-    expect(state.hints).toEqual({ 1: 2 });
+  it('reveals letters of the next hidden wrong word, up to its length', () => {
+    let { state, effects } = run(fresh(), { type: 'goto', index: 1 }, type('it change me life'), ENTER, { type: 'hint' });
+    expect(state.hints).toEqual({ 1: 7, 2: 1 });
     expect(effects).toEqual([]);
     for (let i = 0; i < 10; i++) state = reduce(state, { type: 'hint' }).state;
-    expect(state.hints).toEqual({ 1: 7 });
+    expect(state.hints).toEqual({ 1: 7, 2: 2 });
   });
   it('targets the first word before any check', () => {
     expect(run(fresh(), { type: 'hint' }).state.hints).toEqual({ 0: 1 });
@@ -122,7 +122,42 @@ describe('hint', () => {
   it('moves to the next wrong word once the first wrong word is fully shown', () => {
     const hints = Array.from({ length: 5 }, (): SessionAction => ({ type: 'hint' }));
     const { state } = run(fresh(), type('I want hme today'), ENTER, ...hints);
-    expect(state.hints).toEqual({ 1: 4, 2: 1 });
+    expect(state.hints).toEqual({ 1: 4, 2: 4 });
+  });
+});
+
+describe('first wrong word shown after a check (panel-tabs design)', () => {
+  const Q = sentences([1000, 'If you answered yes to these questions,']);
+  const q = () => createSession(Q, 'manual');
+
+  it('reveals the first wrong word in full after a check', () => {
+    expect(run(q(), type('if you answer yes to these question'), ENTER).state.hints).toEqual({ 2: 8 });
+  });
+  it('reveals the next wrong word once the first is fixed, keeping the earlier reveal', () => {
+    const { state } = run(q(), type('if you answer yes to these question'), ENTER, type('if you answered yes to these question'), ENTER);
+    expect(state.hints).toEqual({ 2: 8, 6: 9 });
+  });
+  it('reveals nothing new when re-checking unchanged input', () => {
+    const { state } = run(q(), type('if you answer yes to these question'), ENTER, ENTER);
+    expect(state.hints).toEqual({ 2: 8 });
+  });
+  it('follows the new first wrong word after an earlier word is broken (Review Focus #1)', () => {
+    const { state } = run(q(), type('if you answered yes to these question'), ENTER, type('of you answered yes to these question'), ENTER);
+    expect(state.hints).toEqual({ 6: 9, 0: 2 });
+  });
+  it('counts only what was typed for first-check accuracy', () => {
+    expect(run(q(), type('if you answer yes to these question'), ENTER).state.progress[Q[0]!.id]).toMatchObject({
+      status: 'attempted',
+      firstCheckCorrect: 5,
+      firstCheckTotal: 7,
+    });
+  });
+  it('marks the sentence done once every word is typed right, even with words revealed', () => {
+    const { state } = run(q(), type('if you answer yes to these question'), ENTER, type('if you answered yes to these questions'), ENTER);
+    expect(state.progress[Q[0]!.id]?.status).toBe('done');
+  });
+  it('reveals nothing when the check is all correct', () => {
+    expect(run(q(), type('if you answered yes to these questions'), ENTER).state.hints).toEqual({});
   });
 });
 

@@ -84,7 +84,12 @@ function check(s: SessionState): Result {
   if (firstCheck) p = { ...p, firstCheckCorrect: result.correctCount, firstCheckTotal: result.totalCount };
   if (result.allCorrect) p = { ...p, status: p.status === 'revealed' ? 'revealed' : 'done' };
 
-  const state = { ...withProgress(s, sentence.id, p), lastCheck: result, checkedInput: s.input };
+  // The first wrong word shows in full, so the learner sees where they stumbled (panel-tabs design).
+  const firstWrong = result.statuses.indexOf('wrong');
+  const word = sentence.words[firstWrong];
+  const hints = word ? { ...s.hints, [firstWrong]: letterCount(word.text) } : s.hints;
+
+  const state = { ...withProgress(s, sentence.id, p), lastCheck: result, checkedInput: s.input, hints };
   return { state, effects: [PERSIST] };
 }
 

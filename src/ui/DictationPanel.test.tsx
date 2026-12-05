@@ -113,9 +113,20 @@ describe('DictationPanel', () => {
     const line = screen.getByTestId('result-line');
     expect(line.querySelectorAll('.dp-word-ok')).toHaveLength(12);
     const masked = within(line).getAllByRole('button');
-    expect(masked.map((b) => b.textContent)).toEqual(['*********', '*******']);
+    expect(masked.map((b) => b.textContent)).toEqual(['something', '*******']);
     fireEvent.click(masked[0]!);
     expect(props.dispatch).toHaveBeenCalledWith({ type: 'ignoreWord', wordIdx: 9 });
+  });
+
+  it('shows a fully revealed word with its punctuation', () => {
+    renderPanel({
+      state: sessionOf(
+        ['If you answered yes to these questions,', 'Next one here.'],
+        { type: 'input', value: 'if you answered yes to these question' },
+        { type: 'enter' },
+      ),
+    });
+    expect(within(screen.getByTestId('result-line')).getByRole('button').textContent).toBe('questions,');
   });
 
   it('has no result line before the first check', () => {
