@@ -248,37 +248,11 @@ describe('WordPopup', () => {
     expect(text(screen.getByTestId('popup-body'))).toContain('Cứng, rắn.');
   });
 
-  it('credits Wiktionary under CC BY-SA using info.sourceUrl (or base.sourceUrl when surface entries are empty), and omits credit on not-found', async () => {
-    const { rerender, unmount } = render(<WordPopup token="hard," t={vi_} service={fakeService()} onClose={vi.fn()} />);
-    await waitFor(() => expect(screen.getByTestId('popup-source')).toBeTruthy());
-    const source = screen.getByTestId('popup-source');
-    expect(text(source)).toBe('Nguồn: Wiktionary · CC BY-SA 3.0');
-    const [wiki, license] = [...source.querySelectorAll('a')];
-    expect(wiki?.getAttribute('href')).toBe('https://vi.wiktionary.org/wiki/hard#Tiếng_Anh');
-    expect(license?.getAttribute('href')).toBe('https://creativecommons.org/licenses/by-sa/3.0/');
-
-    const baseOnly: WordInfo = {
-      word: 'tasks',
-      sourceLang: 'vi',
-      sourceUrl: 'https://vi.wiktionary.org/wiki/task#Tiếng_Anh',
-      ipa: [],
-      audio: {},
-      entries: [],
-      base: {
-        word: 'task',
-        sourceUrl: 'https://vi.wiktionary.org/wiki/task#Tiếng_Anh',
-        ipa: [],
-        entries: [{ partOfSpeech: 'Danh từ', senses: [{ text: 'Nhiệm vụ.', examples: [] }], idioms: [] }],
-      },
-    };
-    rerender(<WordPopup token="tasks" t={createT('en')} service={fakeService({ lang: 'en', lookup: async () => baseOnly })} onClose={vi.fn()} />);
-    await waitFor(() => expect(text(screen.getByTestId('popup-source'))).toBe('Source: Wiktionary · CC BY-SA 3.0'));
-    expect(screen.getByTestId('popup-source').querySelector('a')?.getAttribute('href')).toBe('https://vi.wiktionary.org/wiki/task#Tiếng_Anh');
-
-    rerender(<WordPopup token="zzzz" t={vi_} service={fakeService({ lookup: async () => 'not-found' })} onClose={vi.fn()} />);
-    await waitFor(() => expect(text(popup())).toContain('Không có trong từ điển'));
+  it('shows no source footer under the entries', async () => {
+    render(<WordPopup token="hard," t={vi_} service={fakeService()} onClose={vi.fn()} />);
+    await waitFor(() => expect(text(screen.getByTestId('popup-body'))).toContain('Cứng, rắn.'));
     expect(screen.queryByTestId('popup-source')).toBeNull();
-    unmount();
+    expect(text(popup())).not.toContain('CC BY-SA');
   });
 
   it('stops speech playback on unmount and calls onClose from the close button', () => {

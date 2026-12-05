@@ -89,7 +89,7 @@ Khi YouTube đổi định dạng và cần lấy lại fixture:
 - [ ] Lần đầu (gói tiếng Việt chưa có): dưới câu có nút "Dịch câu"; bấm thì hiện "Đang tải gói tiếng Việt…" rồi bản dịch, kèm "Dịch bằng Chrome (trên máy)". Câu sau tự dịch, không cần bấm. Quay lại câu cũ thì bản dịch hiện ngay.
 - [ ] Bấm từ phổ biến như "your": có đầy đủ mục từ trên `vi.wiktionary.org`. Bấm từ mới chưa có trên bản Việt (ví dụ "podcast"): tự động lấy định nghĩa + IPA/audio từ `en.wiktionary.org` kèm dòng "Nghĩa: …" do Chrome Translator dịch trên đầu. Từ hoàn toàn không có trên cả hai Wiktionary: hiện "Không có trong từ điển", vẫn có nút nghe và nghĩa dịch nhanh.
 - [ ] Bấm một dạng chia (ví dụ "walked", "answered", "tasks"): dưới nghĩa dạng chia có khối `→ <từ gốc>` hiển thị đầy đủ IPA và các nghĩa của từ gốc, nhưng bấm 🔊 vẫn đọc đúng từ đang bấm ("walked", không đọc nhầm thành "walk").
-- [ ] Cuối popup có "Nguồn: Wiktionary · CC BY-SA 3.0"; bấm "Wiktionary" mở đúng trang `vi.wiktionary.org` hoặc `en.wiktionary.org` đã lấy nghĩa ở tab mới, bấm "CC BY-SA 3.0" mở trang giấy phép. Từ không có trong từ điển thì không có dòng này.
+- [ ] Cuối popup không có dòng "Nguồn: Wiktionary · CC BY-SA 3.0".
 - [ ] Tắt mạng, bấm 🔊 UK / 🔊 US: khi không tải được file âm thanh Wikimedia, tự rơi về giọng có sẵn trên máy nên vẫn nghe được.
 - [ ] Tắt mạng rồi bấm một từ chưa tra bao giờ: "Không tra được, kiểm tra kết nối mạng"; nút nghe vẫn dùng được. Bật mạng, bấm lại: tra được. Từ đã tra trước đó vẫn hiện khi mất mạng.
 - [ ] Đổi ngôn ngữ giao diện sang English: popup lấy mục từ từ `en.wiktionary.org` (`noun`, `adjective`, `Idioms (N)`…), không gọi Chrome Translator, không có dòng dịch câu hay nút "Dịch câu".

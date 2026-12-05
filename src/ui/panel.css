@@ -536,17 +536,6 @@ input[type='range']:focus-visible {
   color: var(--dp-text-2);
 }
 
-.dp-popup-source {
-  margin-top: 8px;
-  padding-top: 6px;
-  border-top: 1px solid var(--dp-border);
-  color: var(--dp-text-2);
-}
-
-.dp-popup-source a {
-  color: inherit;
-}
-
 /* ---------- Sentence translation (Vietnamese UI) ---------- */
 
 .dp-translation {

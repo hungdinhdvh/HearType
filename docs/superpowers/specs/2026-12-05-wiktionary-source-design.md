@@ -146,8 +146,6 @@ export interface SpeechPort {
 │                                              │
 │ Danh từ                                      │
 │   1. Bãi để kéo thuyền lên…                  │
-├──────────────────────────────────────────────┤
-│ Nguồn: Wiktionary · CC BY-SA 3.0             │
 └──────────────────────────────────────────────┘
 ```
 
@@ -163,8 +161,7 @@ export interface SpeechPort {
     - Nếu `idioms.length > 0`: thẻ `<details class="dp-popup-idioms">` đóng sẵn với `<summary>` là `Thành ngữ (N)` (hoặc `Idioms (N)` ở giao diện tiếng Anh), bên trong liệt kê cụm thành ngữ in đậm/nghiêng và giải nghĩa.
   - **Khối từ gốc `info.base` (nếu có):**
     - Ngăn cách nhẹ, tiêu đề phụ `→ {base.word}` (kèm liên kết tới `base.sourceUrl` hoặc dòng IPA của `base` nếu có), theo sau là danh sách `base.entries` hiển thị theo đúng bố cục loại từ / nghĩa / ví dụ / thành ngữ như trên.
-- **Chân popup:**
-  - Khi tìm thấy mục từ (`info !== null`): `Nguồn: Wiktionary · CC BY-SA 3.0`, trong đó `Wiktionary` mở tab mới tới `info.sourceUrl` (nếu `info.entries` rỗng và chỉ có `info.base`, trỏ tới `info.base.sourceUrl`).
+- **Chân popup:** không có. Dòng `Nguồn: Wiktionary · CC BY-SA 3.0` đã bị bỏ theo yêu cầu ngày 2026-12-05.
 
 ### 5. Bộ nhớ đệm, Quyền riêng tư và Xử lý lỗi
 

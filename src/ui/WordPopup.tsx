@@ -28,8 +28,6 @@ const POS_KEYS: Record<string, MessageKey> = {
 };
 const posLabel = (pos: string, t: T) => (POS_KEYS[pos] ? t(POS_KEYS[pos]) : pos);
 
-const LICENSE_URL = 'https://creativecommons.org/licenses/by-sa/3.0/';
-
 const ACCENTS: { accent: Accent; label: MessageKey; text: string }[] = [
   { accent: 'uk', label: 'listenUk', text: 'UK' },
   { accent: 'us', label: 'listenUs', text: 'US' },
@@ -151,7 +149,6 @@ export function WordPopup(p: WordPopupProps): JSX.Element {
   const info = e.kind === 'found' ? e.info : null;
   const status: MessageKey | null =
     e.kind === 'loading' ? 'lookupLoading' : e.kind === 'not-found' ? 'lookupNotFound' : e.kind === 'failed' ? 'lookupFailed' : null;
-  const creditUrl = info ? (info.entries.length > 0 ? info.sourceUrl : (info.base?.sourceUrl ?? info.sourceUrl)) : null;
 
   return (
     <div class="dp-word-popup" data-testid="word-popup" role="dialog" aria-label={word}>
@@ -213,18 +210,6 @@ export function WordPopup(p: WordPopupProps): JSX.Element {
           </div>
         )}
       </div>
-      {creditUrl && (
-        <div class="dp-popup-source" data-testid="popup-source">
-          {t('dictionarySource')}:{' '}
-          <a href={creditUrl} target="_blank" rel="noopener noreferrer">
-            Wiktionary
-          </a>
-          {' · '}
-          <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer">
-            CC BY-SA 3.0
-          </a>
-        </div>
-      )}
     </div>
   );
 }
