@@ -57,8 +57,8 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
   const [splitMode, setSplitMode] = useState(false);
   /** Scoped to the sentence index where typing began, so moving to another sentence drops any stale draft. */
   const [jumpDraft, setJumpDraft] = useState<{ index: number; value: string } | null>(null);
-  /** The word of the finished sentence whose popup is open. */
-  const [lookupIdx, setLookupIdx] = useState<number | null>(null);
+  /** The word whose popup is open, tagged with its sentence (`at`). */
+  const [lookupOpen, setLookupOpen] = useState<{ at: string; wordIdx: number } | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const navInput = useRef<HTMLInputElement>(null);
   const resultWrap = useRef<HTMLDivElement>(null);
@@ -67,7 +67,12 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
   const index = state?.index ?? -1;
   const sentenceId = state && state.sentences.length > 0 ? currentSentence(state).id : -1;
   useEffect(() => setSplitMode(false), [index, state?.answerShown]);
-  useEffect(() => setLookupIdx(null), [index, sentenceId, state?.answerShown, state?.lastCheck?.allCorrect, tab]);
+  // Decided during render: on arriving at another (finished) sentence the old word index must not open
+  // a popup, or look up a word of the new sentence that nobody clicked, before an effect could close it.
+  const at = `${index}:${sentenceId}`;
+  const lookupIdx = lookupOpen?.at === at ? lookupOpen.wordIdx : null;
+  const closeLookup = () => setLookupOpen(null);
+  useEffect(closeLookup, [index, sentenceId, state?.answerShown, state?.lastCheck?.allCorrect, tab]);
 
   // The popup closes on Escape and on a press outside it; a press on a word is left to that word's click.
   useEffect(() => {
@@ -76,10 +81,10 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
       const path = e.composedPath(); // inside a shadow root the target is retargeted to the host
       if (popupBox.current && path.includes(popupBox.current)) return;
       if (path.some((n) => n instanceof Element && n.classList.contains('dp-word-lookup'))) return;
-      setLookupIdx(null);
+      closeLookup();
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLookupIdx(null);
+      if (e.key === 'Escape') closeLookup();
     };
     window.addEventListener('pointerdown', onPointerDown, true);
     window.addEventListener('mousedown', onPointerDown, true);
@@ -347,12 +352,12 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
           ignoreTitle={t('ignoreWordTitle')}
           onIgnore={(wordIdx) => p.dispatch({ type: 'ignoreWord', wordIdx })}
           onSplit={splitMode ? (atWordIdx) => p.dispatch({ type: 'split', atWordIdx }) : undefined}
-          onLookup={lookup ? (wordIdx) => setLookupIdx((open) => (open === wordIdx ? null : wordIdx)) : undefined}
+          onLookup={lookup ? (wordIdx) => setLookupOpen(lookupIdx === wordIdx ? null : { at, wordIdx }) : undefined}
           lookupIdx={lookupIdx}
         />
         {lookup && openToken !== undefined && (
           <div class="dp-popup-anchor" ref={popupBox}>
-            <WordPopup token={openToken} t={t} service={lookup} onClose={() => setLookupIdx(null)} />
+            <WordPopup token={openToken} t={t} service={lookup} onClose={closeLookup} />
           </div>
         )}
       </div>

@@ -443,6 +443,20 @@ describe('DictationPanel word lookup', () => {
     expect(screen.queryByTestId('word-popup')).toBeNull();
   });
 
+  it('never opens a popup or looks up a word on arriving at another finished sentence (review #1)', () => {
+    const LONG = 'Another long sentence with many words in it for testing the popup.';
+    const lookup = fakeLookupService();
+    const both = (...actions: Parameters<typeof sessionOf>[1][]) => sessionOf([EXAMPLE, LONG], ...actions);
+    const { rerender, props } = renderPanel({ state: both({ type: 'reveal' }), lookup });
+    fireEvent.click(wordButton('something'));
+    expect(lookup.lookup).toHaveBeenCalledTimes(1);
+
+    rerender(<DictationPanel {...props} state={both({ type: 'reveal' }, { type: 'next' }, { type: 'reveal' })} />);
+    expect(screen.queryByTestId('word-popup')).toBeNull();
+    expect(lookup.lookup).toHaveBeenCalledTimes(1);
+    expect(lookup.lookup).not.toHaveBeenCalledWith('testing');
+  });
+
   it('keeps splitting on the gaps in split mode while words open the popup', () => {
     const { props } = renderPanel({ state: sessionOf([EXAMPLE], { type: 'reveal' }), lookup: fakeLookupService() });
     fireEvent.click(screen.getByLabelText(t('more')));
