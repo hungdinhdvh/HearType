@@ -114,6 +114,25 @@ export class DictationApp {
       },
     });
     this.startUi.autoMount();
+    this.healStartButton();
+  }
+
+  /**
+   * WXT's autoMount only follows the anchor appearing and disappearing. YouTube can re-render its button row
+   * in place and drop our button with it: put it back whenever it is gone while the row is still there.
+   */
+  private healStartButton(): void {
+    const observer = new MutationObserver(() => {
+      const ui = this.startUi;
+      if (!ui?.mounted || ui.shadowHost.isConnected || !document.querySelector(SEL.startAnchor)) return;
+      try {
+        ui.mount();
+      } catch {
+        // anchor gone between the check and the mount; autoMount brings it back with the anchor
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    this.deps.ctx.onInvalidated(() => observer.disconnect());
   }
 
   private renderStart(container: HTMLElement | undefined = this.startUi?.mounted): void {

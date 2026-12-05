@@ -100,6 +100,22 @@ describe('DictationApp', () => {
     expect(document.querySelectorAll('dictation-practice-start')).toHaveLength(1);
   });
 
+  it('puts the start button back when YouTube re-renders its button row without replacing it (review #2)', async () => {
+    app = new DictationApp({ ctx, bridge: fakeBridge(), port: fakePort(), now: () => 0 });
+    await app.mountStartButton();
+    const host = await waitFor(() => {
+      const h = document.querySelector('dictation-practice-start');
+      expect(h).not.toBeNull();
+      return h!;
+    });
+    host.remove();
+    await waitFor(() =>
+      expect(document.querySelector('#top-level-buttons-computed > :first-child')?.tagName).toBe('DICTATION-PRACTICE-START'),
+    );
+    expect(document.querySelectorAll('dictation-practice-start')).toHaveLength(1);
+    expect(document.querySelector('dictation-practice-start')!.shadowRoot!.querySelector('.dp-start')).not.toBeNull();
+  });
+
   it('mounts one start button when two navigation events overlap', async () => {
     app = new DictationApp({ ctx, bridge: fakeBridge(), port: fakePort(), now: () => 0 });
     await Promise.all([app.mountStartButton(), app.mountStartButton()]);

@@ -6,6 +6,8 @@ export interface ResultLineProps {
   tokens: string[];
   check: CheckResult | null;
   answerShown: boolean;
+  /** The sentence was typed right before: coming back to it shows it green, not as a shown answer. */
+  done?: boolean;
   hints: Record<number, number>;
   onIgnore(idx: number): void;
   /** When set (answer shown), gaps between words are clickable and split before word `atWordIdx`. */
@@ -22,7 +24,8 @@ export function ResultLine(p: ResultLineProps) {
     const status = p.check?.statuses[i];
     if (p.answerShown) {
       // Only what the learner typed right is green; the rest of a shown answer is plain text (C10).
-      const kind = status === 'correct' ? 'ok' : status === 'ignored' ? 'ignored' : 'shown';
+      const kind =
+        status === 'correct' || (status === undefined && p.done) ? 'ok' : status === 'ignored' ? 'ignored' : 'shown';
       return <span class={`dp-word dp-word-${kind}`}>{token}</span>;
     }
     if (status === 'correct' || (status === undefined && letterCount(token) === 0)) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canAdvance, createSession, currentSentence, reduce, toVideoProgress } from './reducer';
+import { canAdvance, canHint, createSession, currentSentence, reduce, toVideoProgress } from './reducer';
 import { sentences } from './test-helpers';
 import type { SessionAction, SessionState } from './types';
 
@@ -112,6 +112,11 @@ describe('hint', () => {
     expect(effects).toEqual([]);
     for (let i = 0; i < 10; i++) state = reduce(state, { type: 'hint' }).state;
     expect(state.hints).toEqual({ 1: 7, 2: 2 });
+  });
+  it('canHint is false once every wrong word is fully shown, true before any check (review #4)', () => {
+    expect(canHint(fresh())).toBe(true);
+    expect(canHint(run(fresh(), type('I went hme today'), ENTER).state)).toBe(false);
+    expect(canHint(run(fresh(), type('I want hme today'), ENTER).state)).toBe(true);
   });
   it('targets the first word before any check', () => {
     expect(run(fresh(), { type: 'hint' }).state.hints).toEqual({ 0: 1 });

@@ -102,6 +102,11 @@ function hintTarget(s: SessionState): number {
   );
 }
 
+/** Hint would show something: some word (a wrong one, after a check) still has hidden letters. */
+export function canHint(s: SessionState): boolean {
+  return s.sentences.length > 0 && hintTarget(s) !== -1;
+}
+
 function rebuild(s: SessionState, edit: SegEdit): SessionState | null {
   const edits = [...s.edits, edit];
   const sentences = applyEdits(s.baseSentences, edits);

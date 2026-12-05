@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { TrackKind } from '../captions/types';
 import type { T } from '../i18n';
 import { hasVietnameseDiacritics } from '../scoring/ime';
-import { canAdvance as canAdvanceNow, currentSentence } from '../session/reducer';
+import { canAdvance as canAdvanceNow, canHint, currentSentence } from '../session/reducer';
 import { computeStats } from '../session/stats';
 import type { SessionAction, SessionState } from '../session/types';
 import type { Layout, PlaybackRate } from '../storage/schema';
@@ -284,6 +284,7 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
         tokens={tokens}
         check={state.lastCheck}
         answerShown={state.answerShown}
+        done={state.progress[sentence.id]?.status === 'done'}
         hints={state.hints}
         ignoreTitle={t('ignoreWordTitle')}
         onIgnore={(wordIdx) => p.dispatch({ type: 'ignoreWord', wordIdx })}
@@ -296,7 +297,12 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
           <button type="button" class="dp-btn dp-btn-primary" title="Enter" onClick={() => p.dispatch({ type: 'enter' })}>
             {canAdvance && !isLast ? `${t('next')} →` : t('check')}
           </button>
-          <button type="button" class="dp-btn" disabled={nothingHidden} onClick={() => p.dispatch({ type: 'hint' })}>
+          <button
+            type="button"
+            class="dp-btn"
+            disabled={nothingHidden || !canHint(state)}
+            onClick={() => p.dispatch({ type: 'hint' })}
+          >
             {t('hint')}
           </button>
           <button type="button" class="dp-btn" disabled={nothingHidden} onClick={() => p.dispatch({ type: 'reveal' })}>

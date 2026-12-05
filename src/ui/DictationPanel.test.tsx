@@ -174,6 +174,29 @@ describe('DictationPanel', () => {
     expect([...line.querySelectorAll('.dp-word-shown')].map((w) => w.textContent)).toEqual(['something', 'changed']);
   });
 
+  it('shows a finished sentence green when coming back to it (review #1)', () => {
+    const state = sessionOf(
+      [EXAMPLE, 'Second one here.'],
+      { type: 'input', value: EXAMPLE },
+      { type: 'enter' },
+      { type: 'enter' },
+      { type: 'prev' },
+    );
+    expect(state.index).toBe(0);
+    renderPanel({ state });
+    const line = screen.getByTestId('result-line');
+    expect(line.querySelectorAll('.dp-word-ok')).toHaveLength(14);
+    expect(line.querySelectorAll('.dp-word-shown')).toHaveLength(0);
+  });
+
+  it('disables Hint once every wrong word is already shown, keeping Show answer (review #4)', () => {
+    renderPanel({
+      state: sessionOf([EXAMPLE, 'b c d.'], { type: 'input', value: 'so today i want to talk to you about something that change my life' }, { type: 'enter' }),
+    });
+    expect((screen.getByText(t('hint')) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByText(t('reveal')) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it.each([
     ['the answer is shown', sessionOf([EXAMPLE, 'b c d.'], { type: 'reveal' })],
     ['every word is right', sessionOf([EXAMPLE, 'b c d.'], { type: 'input', value: EXAMPLE }, { type: 'enter' })],
