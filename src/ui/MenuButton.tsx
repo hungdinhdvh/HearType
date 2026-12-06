@@ -10,8 +10,9 @@ export interface MenuItem {
 }
 
 export interface MenuButtonProps {
-  /** Accessible name and tooltip of the trigger. */
+  /** Accessible name of the trigger, and its tooltip unless `title` is given. */
   label: string;
+  title?: string;
   buttonClass: string;
   content: ComponentChildren;
   items: MenuItem[];
@@ -49,7 +50,7 @@ export function MenuButton(p: MenuButtonProps): JSX.Element {
         class={p.buttonClass}
         aria-label={p.label}
         aria-expanded={open}
-        title={p.label}
+        title={p.title ?? p.label}
         onClick={() => setOpen((o) => !o)}
       >
         {p.content}

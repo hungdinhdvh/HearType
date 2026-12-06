@@ -36,6 +36,7 @@ export interface SentenceBarProps {
   clock: PlaybackClock;
   rate: PlaybackRate;
   t: T;
+  shortcuts?: { togglePlay: string; rateDown: string; rateUp: string };
   onToggle(): void;
   onSeek(ms: number): void;
   /** A seek made with the mouse is over (released), so typing can go back to the answer box. */
@@ -66,11 +67,13 @@ export function SentenceBar(p: SentenceBarProps): JSX.Element {
   const { elapsedMs, durationMs } = barPosition(p.range, now.timeMs);
   const time = `${formatClock(elapsedMs)} / ${formatClock(durationMs)}`;
   const label = p.t(now.playing ? 'pause' : 'play');
+  const playTitle = p.shortcuts ? `${label} (${p.shortcuts.togglePlay})` : label;
+  const speedTitle = p.shortcuts ? `${p.t('speed')} (${p.shortcuts.rateDown} / ${p.shortcuts.rateUp})` : p.t('speed');
 
   return (
     <div class="dp-player">
       <div class="dp-playbar">
-        <button type="button" class="dp-icon-btn dp-play" aria-label={label} title={label} onClick={p.onToggle}>
+        <button type="button" class="dp-icon-btn dp-play" aria-label={label} title={playTitle} onClick={p.onToggle}>
           {now.playing ? '\u23F8\uFE0E' : '\u25B6\uFE0E'}
         </button>
         <span class="dp-time" data-testid="bar-time">
@@ -95,6 +98,7 @@ export function SentenceBar(p: SentenceBarProps): JSX.Element {
       </div>
       <MenuButton
         label={p.t('speed')}
+        title={speedTitle}
         buttonClass="dp-btn"
         content={
           <>

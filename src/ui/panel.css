@@ -742,6 +742,46 @@ button.dp-word-lookup[aria-expanded='true'] {
   color: var(--dp-text-2);
 }
 
+.dp-help-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.dp-help-row .dp-help {
+  margin: 0;
+}
+
+.dp-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 4px 16px;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--dp-surface);
+  font-size: 14px;
+}
+
+.dp-shortcut-item {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.dp-shortcut-item dt {
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.dp-shortcut-item dd {
+  margin: 0;
+  color: var(--dp-text-2);
+}
+
 .dp-actions {
   display: flex;
   align-items: center;

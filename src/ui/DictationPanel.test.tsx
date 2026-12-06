@@ -397,6 +397,62 @@ describe('DictationPanel', () => {
     expect(screen.getByText(t('tracksChanged'))).toBeTruthy();
     expect(screen.getByText(t('saveFailed'))).toBeTruthy();
   });
+
+  it('renders macOS shortcut symbols (⌥ / ⌃) in tooltips and summary line', () => {
+    renderPanel({ state: sessionOf([EXAMPLE, 'Second one here.']), platform: 'mac' });
+    expect(screen.getByLabelText(t('previous')).getAttribute('title')).toBe('Câu trước (⌥+,)');
+    expect(screen.getByLabelText(t('next')).getAttribute('title')).toBe('Câu sau (⌥+.)');
+    expect(screen.getByLabelText(t('play')).getAttribute('title')).toBe('Phát câu (⌥+K)');
+    expect(screen.getByLabelText(t('speed')).getAttribute('title')).toBe('Tốc độ (⌥+[ / ⌥+])');
+    expect(screen.getByText(t('check')).getAttribute('title')).toBe('Enter');
+    expect(screen.getByText(t('hint')).getAttribute('title')).toBe('⌥+H');
+    expect(screen.getByText(t('reveal')).getAttribute('title')).toBe('⌥+S');
+    expect(screen.getByText('⌃ / ⌥+R: nghe lại · ⌥+K: phát/dừng · Enter: kiểm tra')).toBeTruthy();
+    expect(screen.queryByTestId('shortcuts-list')).toBeNull();
+  });
+
+  it('renders Windows/Linux shortcut labels (Alt / Ctrl) when platform is other', () => {
+    renderPanel({ state: sessionOf([EXAMPLE, 'Second one here.']), platform: 'other' });
+    expect(screen.getByLabelText(t('previous')).getAttribute('title')).toBe('Câu trước (Alt+,)');
+    expect(screen.getByLabelText(t('next')).getAttribute('title')).toBe('Câu sau (Alt+.)');
+    expect(screen.getByLabelText(t('play')).getAttribute('title')).toBe('Phát câu (Alt+K)');
+    expect(screen.getByLabelText(t('speed')).getAttribute('title')).toBe('Tốc độ (Alt+[ / Alt+])');
+    expect(screen.getByText(t('hint')).getAttribute('title')).toBe('Alt+H');
+    expect(screen.getByText(t('reveal')).getAttribute('title')).toBe('Alt+S');
+    expect(screen.getByText('Ctrl / Alt+R: nghe lại · Alt+K: phát/dừng · Enter: kiểm tra')).toBeTruthy();
+  });
+
+  it('toggles the full 8-item shortcut list and returns focus to the answer box (Review Focus #5)', () => {
+    const allowed = ['dp-btn', 'dp-icon-btn', 'dp-tab', 'dp-word', 'dp-gap', 'dp-menu-item'];
+    const { container } = renderPanel({ state: sessionOf([EXAMPLE, 'Second one here.']), platform: 'mac' });
+    const box = screen.getByPlaceholderText(t('inputPlaceholder'));
+    const toggle = screen.getByTestId('shortcuts-toggle');
+    expect(toggle.classList.contains('dp-btn')).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+    toggle.focus();
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(box);
+
+    const list = screen.getByTestId('shortcuts-list');
+    expect([...list.querySelectorAll('dt')].map((el) => el.textContent)).toEqual([
+      '⌃ / ⌥+R',
+      '⌥+K',
+      '⌥+J / ⌥+L',
+      'Enter',
+      '⌥+H',
+      '⌥+S',
+      '⌥+, / ⌥+.',
+      '⌥+[ / ⌥+]',
+    ]);
+    const odd = [...container.querySelectorAll('button')].filter((b) => !allowed.some((c) => b.classList.contains(c)));
+    expect(odd.map((b) => b.outerHTML)).toEqual([]);
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByTestId('shortcuts-list')).toBeNull();
+  });
 });
 
 describe('DictationPanel play bar', () => {

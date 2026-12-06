@@ -5,6 +5,7 @@ import type { T } from '../i18n';
 import type { LookupService } from '../lookup/service';
 import { audibleEnd, rangeAmong } from '../player/sentence-player';
 import { hasVietnameseDiacritics } from '../scoring/ime';
+import { detectPlatform, shortcutLabels, type Platform } from '../session/hotkeys';
 import { canAdvance as canAdvanceNow, canHint, currentSentence } from '../session/reducer';
 import { computeStats } from '../session/stats';
 import type { SessionAction, SessionState } from '../session/types';
@@ -43,6 +44,7 @@ export interface DictationPanelProps {
   resume: { sentenceNumber: number } | null;
   /** Word lookup and sentence translation for finished sentences; null turns both off. */
   lookup: LookupService | null;
+  platform?: Platform;
   dispatch(a: SessionAction): void;
   onTogglePlay(): void;
   onSeek(ms: number): void;
@@ -56,6 +58,7 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
   const { t, state } = p;
   const [tab, setTab] = useState<Tab>('dictation');
   const [splitMode, setSplitMode] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   /** Scoped to the sentence index where typing began, so moving to another sentence drops any stale draft. */
   const [jumpDraft, setJumpDraft] = useState<{ index: number; value: string } | null>(null);
   /** The word whose popup is open, tagged with its sentence (`at`). */
@@ -176,6 +179,17 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
   /** The sentence is finished: its words can be looked up and the sentence translated. */
   const lookup = nothingHidden ? p.lookup : null;
   const openToken = lookup && lookupIdx !== null ? tokens[lookupIdx] : undefined;
+  const keys = shortcutLabels(p.platform ?? detectPlatform());
+  const shortcutRows: [string, string][] = [
+    [keys.replayCombo, t('hkReplay')],
+    [keys.togglePlay, t('hkTogglePlay')],
+    [`${keys.seekBack} / ${keys.seekForward}`, t('hkSeek')],
+    [keys.enter, t('hkEnter')],
+    [keys.hint, t('hkHint')],
+    [keys.reveal, t('hkReveal')],
+    [`${keys.prev} / ${keys.next}`, t('hkPrevNext')],
+    [`${keys.rateDown} / ${keys.rateUp}`, t('hkRate')],
+  ];
 
   const tabsHeader = (
     <header class="dp-tabs-bar" key="h">
@@ -260,7 +274,7 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
           class="dp-icon-btn"
           disabled={isFirst}
           aria-label={t('previous')}
-          title={`${t('previous')} (Alt+,)`}
+          title={`${t('previous')} (${keys.prev})`}
           onClick={() => p.dispatch({ type: 'prev' })}
         >
           ←
@@ -309,7 +323,7 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
           class="dp-icon-btn"
           disabled={isLast}
           aria-label={t('next')}
-          title={`${t('next')} (Alt+.)`}
+          title={`${t('next')} (${keys.next})`}
           onClick={() => p.dispatch({ type: 'next' })}
         >
           →
@@ -328,6 +342,7 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
         clock={p.clock}
         rate={p.rate}
         t={t}
+        shortcuts={{ togglePlay: keys.togglePlay, rateDown: keys.rateDown, rateUp: keys.rateUp }}
         onToggle={p.onTogglePlay}
         onSeek={p.onSeek}
         onSeekEnd={() => input.current?.focus({ preventScroll: true })}
@@ -376,11 +391,18 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
             type="button"
             class="dp-btn"
             disabled={nothingHidden || !canHint(state)}
+            title={keys.hint}
             onClick={() => p.dispatch({ type: 'hint' })}
           >
             {t('hint')}
           </button>
-          <button type="button" class="dp-btn" disabled={nothingHidden} onClick={() => p.dispatch({ type: 'reveal' })}>
+          <button
+            type="button"
+            class="dp-btn"
+            disabled={nothingHidden}
+            title={keys.reveal}
+            onClick={() => p.dispatch({ type: 'reveal' })}
+          >
             {t('reveal')}
           </button>
         </div>
@@ -390,7 +412,32 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
       </div>
       {stats.total > 0 && stats.completed === stats.total && <p class="dp-complete">{t('videoComplete')}</p>}
       <ProgressBar stats={stats} t={t} />
-      <p class="dp-help">{t('hotkeyHelp')}</p>
+      <div class="dp-help-row">
+        <p class="dp-help">{t('hotkeySummary', { replay: keys.replayCombo, togglePlay: keys.togglePlay })}</p>
+        <button
+          type="button"
+          class="dp-btn"
+          data-testid="shortcuts-toggle"
+          aria-expanded={shortcutsOpen}
+          aria-controls="dp-shortcuts-list"
+          onClick={() => setShortcutsOpen((o) => !o)}
+        >
+          {t('shortcutsButton')}
+          <span class="dp-caret" aria-hidden="true">
+            {shortcutsOpen ? '▴' : '▾'}
+          </span>
+        </button>
+      </div>
+      {shortcutsOpen && (
+        <dl id="dp-shortcuts-list" class="dp-shortcuts" data-testid="shortcuts-list">
+          {shortcutRows.map(([combo, desc]) => (
+            <div key={combo} class="dp-shortcut-item">
+              <dt>{combo}</dt>
+              <dd>{desc}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </div>
   );
 

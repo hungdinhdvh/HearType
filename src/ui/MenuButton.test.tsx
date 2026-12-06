@@ -47,4 +47,10 @@ describe('MenuButton', () => {
     fireEvent.mouseDown(document.body);
     expect(screen.queryByTestId('menu')).toBeNull();
   });
+
+  it('uses a custom title when given while keeping label as aria-label', () => {
+    render(<MenuButton label="Speed" title="Speed (⌥+[ / ⌥+])" buttonClass="dp-btn" content="1x" items={[]} />);
+    const trigger = screen.getByLabelText('Speed');
+    expect(trigger.getAttribute('title')).toBe('Speed (⌥+[ / ⌥+])');
+  });
 });

@@ -137,4 +137,25 @@ describe('SentenceBar', () => {
     unmount();
     expect(clock.frames.size).toBe(0);
   });
+
+  it('includes play/pause and speed shortcuts in button titles when provided', () => {
+    const clock = new FakeClock();
+    render(
+      <SentenceBar
+        range={RANGE}
+        clock={clock}
+        rate={1}
+        t={t}
+        shortcuts={{ togglePlay: '⌥+K', rateDown: '⌥+[', rateUp: '⌥+]' }}
+        onToggle={vi.fn()}
+        onSeek={vi.fn()}
+        onRate={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText(t('play')).getAttribute('title')).toBe('Play the sentence (⌥+K)');
+    expect(screen.getByLabelText(t('speed')).getAttribute('title')).toBe('Speed (⌥+[ / ⌥+])');
+
+    clock.tick(6000, true);
+    expect(screen.getByLabelText(t('pause')).getAttribute('title')).toBe('Pause (⌥+K)');
+  });
 });
