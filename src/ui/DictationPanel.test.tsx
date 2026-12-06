@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { readFileSync } from 'node:fs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createT } from '../i18n';
 import type { SessionState } from '../session/types';
 import { DictationPanel, type DictationPanelProps } from './DictationPanel';
@@ -425,7 +425,7 @@ describe('DictationPanel word lookup', () => {
     fireEvent.click(wordButton('something'));
     expect(screen.getByTestId('word-popup')).toBeTruthy();
     expect(popupWord()).toBe('something');
-    expect(lookup.lookup).toHaveBeenCalledWith('something');
+    expect(lookup.lookup).toHaveBeenCalledWith('something', expect.any(Function));
     expect(wordButton('something').getAttribute('aria-expanded')).toBe('true');
 
     fireEvent.click(wordButton('life.'));
@@ -464,6 +464,40 @@ describe('DictationPanel word lookup', () => {
     expect(screen.queryByTestId('word-popup')).toBeNull();
     expect(lookup.lookup).toHaveBeenCalledTimes(1);
     expect(lookup.lookup).not.toHaveBeenCalledWith('testing');
+  });
+
+  describe('looking up ahead', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('starts looking up a word the pointer rests on, before it is clicked', () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const lookup = fakeLookupService();
+      renderPanel({ state: allRight(), lookup });
+      fireEvent.pointerEnter(wordButton('something'));
+      vi.advanceTimersByTime(200);
+      expect(lookup.prefetch).toHaveBeenCalledWith('something');
+      expect(lookup.lookup).not.toHaveBeenCalled();
+    });
+
+    it('does not look up words the pointer only passes over', () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const lookup = fakeLookupService();
+      renderPanel({ state: allRight(), lookup });
+      for (const w of ['want', 'to', 'talk']) {
+        fireEvent.pointerEnter(wordButton(w));
+        vi.advanceTimersByTime(40);
+        fireEvent.pointerLeave(wordButton(w));
+      }
+      vi.advanceTimersByTime(1000);
+      expect(lookup.prefetch).not.toHaveBeenCalled();
+    });
+
+    it('starts looking up on pointer down, before the click lands', () => {
+      const lookup = fakeLookupService();
+      renderPanel({ state: allRight(), lookup });
+      fireEvent.pointerDown(wordButton('life.'));
+      expect(lookup.prefetch).toHaveBeenCalledWith('life.');
+    });
   });
 
   it('keeps splitting on the gaps in split mode while words open the popup', () => {

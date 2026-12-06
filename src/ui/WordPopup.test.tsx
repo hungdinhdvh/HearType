@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import { createT, type Lang } from '../i18n';
 import type { WordInfo } from '../lookup/dictionary';
-import type { LookupService } from '../lookup/service';
+import type { LookupFn, LookupService } from '../lookup/service';
 import type { Accent } from '../lookup/speech';
 import type { TranslatorState } from '../lookup/translator';
 import { WordPopup } from './WordPopup';
@@ -103,7 +103,7 @@ function deferred<V>() {
 function fakeService(
   o: {
     lang?: Lang;
-    lookup?: (token: string) => Promise<WordInfo | 'not-found'>;
+    lookup?: LookupFn;
     availability?: TranslatorState;
     translate?: (text: string) => Promise<string>;
     canSpeak?: (accent: Accent) => boolean;
@@ -111,7 +111,8 @@ function fakeService(
 ) {
   const service = {
     lang: o.lang ?? 'vi',
-    lookup: vi.fn(o.lookup ?? (async () => HARD_VI)),
+    lookup: vi.fn<LookupFn>(o.lookup ?? (async () => HARD_VI)),
+    prefetch: vi.fn(),
     translator: {
       availability: vi.fn(async () => o.availability ?? 'available'),
       translate: vi.fn(o.translate ?? (async (text: string) => (text === 'hard' ? 'cứng' : `vi:${text}`))),
@@ -135,7 +136,7 @@ describe('WordPopup', () => {
     const pending = deferred<WordInfo | 'not-found'>();
     const service = fakeService({ lookup: () => pending.promise });
     render(<WordPopup token="hard," t={vi_} service={service} onClose={vi.fn()} />);
-    expect(service.lookup).toHaveBeenCalledWith('hard,');
+    expect(service.lookup).toHaveBeenCalledWith('hard,', expect.any(Function));
     expect(text(popup())).toContain('Đang tra…');
     expect(screen.queryByTestId('popup-ipa')).toBeNull();
 
@@ -163,6 +164,60 @@ describe('WordPopup', () => {
     expect(screen.queryByTestId('popup-meaning')).toBeNull();
     expect(service.translator.availability).not.toHaveBeenCalled();
     expect(service.translator.translate).not.toHaveBeenCalled();
+  });
+
+  describe('meaning first', () => {
+    const HARD_VI_MEANING: WordInfo = { ...HARD_VI, ipa: [], audio: {} };
+    /** A lookup that hands over `partial` at once and finishes when the returned deferred settles. */
+    const partialThen = (partial: WordInfo) => {
+      const rest = deferred<WordInfo | 'not-found'>();
+      const lookup: LookupFn = (_token, onPartial) => {
+        onPartial?.(partial);
+        return rest.promise;
+      };
+      return { rest, lookup };
+    };
+
+    it('shows the meaning while the pronunciation is still on its way, then fills in the IPA', async () => {
+      const { rest, lookup } = partialThen(HARD_VI_MEANING);
+      render(<WordPopup token="hard" t={vi_} service={fakeService({ lookup })} onClose={vi.fn()} />);
+      await waitFor(() => expect(text(screen.getByTestId('popup-body'))).toContain('Cứng, rắn.'));
+      expect(text(popup())).not.toContain('Đang tra…');
+      expect(text(screen.getByTestId('popup-ipa'))).toBe('IPA …');
+
+      rest.resolve(HARD_VI);
+      await waitFor(() => expect(text(screen.getByTestId('popup-ipa'))).toBe('IPA UK /hɑːd/ · US /hɑɹd/'));
+    });
+
+    it('keeps the meaning it shows when the rest of the lookup fails', async () => {
+      const { rest, lookup } = partialThen(HARD_VI_MEANING);
+      render(<WordPopup token="hard" t={vi_} service={fakeService({ lookup })} onClose={vi.fn()} />);
+      await waitFor(() => expect(text(screen.getByTestId('popup-body'))).toContain('Cứng, rắn.'));
+
+      rest.reject(new TypeError('Failed to fetch'));
+      await waitFor(() => expect(screen.queryByTestId('popup-ipa')).toBeNull());
+      expect(text(popup())).not.toContain('Không tra được');
+      expect(text(screen.getByTestId('popup-body'))).toContain('Cứng, rắn.');
+    });
+
+    it('never shows the early meaning of a word that is no longer open', async () => {
+      let handOver!: (i: WordInfo) => void;
+      const lookup: LookupFn = (token, onPartial) => {
+        if (token === 'water') {
+          handOver = onPartial!;
+          return new Promise(() => {});
+        }
+        return Promise.resolve(HARD_VI);
+      };
+      const { rerender } = render(<WordPopup token="water" t={vi_} service={fakeService({ lookup })} onClose={vi.fn()} />);
+      rerender(<WordPopup token="hard" t={vi_} service={fakeService({ lookup })} onClose={vi.fn()} />);
+      await waitFor(() => expect(text(screen.getByTestId('popup-body'))).toContain('Cứng, rắn.'));
+
+      handOver({ ...PODCAST_EN, word: 'water' });
+      await new Promise((r) => setTimeout(r, 0));
+      expect(text(screen.getByTestId('popup-body'))).not.toContain('An audio program');
+      expect(text(screen.getByTestId('popup-body'))).toContain('Cứng, rắn.');
+    });
   });
 
   it('enables an accent button when Wikimedia audio exists even if device TTS lacks that voice, and passes audioUrl to speech.speak', async () => {

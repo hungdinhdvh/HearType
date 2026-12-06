@@ -167,7 +167,7 @@ export interface SpeechPort {
 
 - **Manifest & Quyền riêng tư:**
   - Không thêm quyền mới vào `wxt.config.ts` (`permissions` giữ nguyên `['storage']`). Cả `vi.wiktionary.org`, `en.wiktionary.org` và `upload.wikimedia.org` đều hỗ trợ CORS (`Access-Control-Allow-Origin: *`).
-  - Chỉ từ được người dùng bấm mới gửi tới Wiktionary (và tới Wikimedia Commons khi người dùng bấm nút nghe); nội dung cả câu phụ đề và bản dịch câu không rời khỏi máy.
+  - Chỉ từ được người dùng bấm, nhấn chuột xuống hoặc để con trỏ dừng trên đó (xem mục 6) mới gửi tới Wiktionary (và tới Wikimedia Commons khi người dùng bấm nút nghe); nội dung cả câu phụ đề và bản dịch câu không rời khỏi máy.
 - **Bộ nhớ đệm (`src/storage/dictionary-cache.ts`):**
   - Chuyển khóa lưu trữ sang `local:dictionary:v2`, khóa từng mục bên trong là `${lang}:${lookupKey}` (ví dụ `vi:hard`, `en:hard`) để đổi ngôn ngữ giao diện không trả nhầm ngôn ngữ từ điển.
   - Khi khởi tạo bộ nhớ đệm lần đầu trong trang, xóa khóa cũ `local:dictionary:v1` (bỏ qua lỗi nếu không có) để giải phóng dữ liệu cũ.
@@ -176,6 +176,17 @@ export interface SpeechPort {
 - **Xử lý lỗi:**
   - Lỗi mạng hoặc mã HTTP 5xx/429 ở nguồn chính: ném lỗi để popup báo `lookupFailed`, không ghi vào bộ nhớ đệm.
   - Lỗi mạng ở bước phụ (bổ sung mục `Pronunciation` từ `en.wiktionary.org` sau khi đã lấy thành công mục từ trên `vi.wiktionary.org`): vẫn trả ngay kết quả từ `vi.wiktionary.org` cho người dùng xem, nhưng **không ghi vào bộ nhớ đệm** để lần tra sau khi mạng ổn định vẫn lấy bù được IPA/audio.
+
+### 6. Tốc độ tra từ (bổ sung 2026-12-06)
+
+Đo thực tế với mạng thật: trước đây mỗi từ cần 3 request **nối tiếp nhau** (trang `vi` → mục lục `en` → mục `Pronunciation` của `en`). Mỗi lệnh `action=parse` mất 600–800 ms, và CDN không lưu sẵn kết quả. Vì vậy popup "Đang tra…" mất 1,5–2,2 s (`you` mất khoảng 2,2 s).
+
+- **Chạy song song:** với từ đang bấm, khi gọi trang `vi.wiktionary.org` thì đồng thời gọi luôn phần phát âm của `en.wiktionary.org`, vì trang `vi` hiếm khi có đủ audio UK lẫn US. Trong một lần tra, mỗi tiêu đề `en` chỉ được gọi phát âm một lần, dù nhiều bước cần đến. Trên `en.wiktionary.org`, phần định nghĩa và phần phát âm cũng chạy song song. Từ gốc (`base`) vẫn chỉ gọi `en` khi thiếu IPA.
+- **Hiện nghĩa trước:** `lookupWord(token, deps, onPartial)` gọi `onPartial` mỗi khi đã có nghĩa nhưng phát âm hoặc từ gốc còn đang tải. Popup hiện ngay các nghĩa, dòng IPA hiện `…` (`aria-busy`) cho tới khi có kết quả đầy đủ. Nếu phần còn lại lỗi, popup giữ nguyên nghĩa đang hiện và không báo `lookupFailed`. Bộ nhớ đệm chỉ lưu kết quả đầy đủ. Từ lấy từ bộ nhớ đệm thì không gọi `onPartial`.
+- **Tải trước:** con trỏ dừng trên một từ 120 ms (`PREFETCH_HOVER_MS`), hoặc nhấn chuột xuống, thì gọi `LookupService.prefetch(token)`. Con trỏ chỉ lướt qua câu thì không gửi gì, để tránh Wikimedia trả 429 (khi đo, lỗi này xuất hiện sau khoảng 8 request dồn dập). Không tải trước cả câu.
+- **Dùng chung lookup đang chạy (`shareLookups` trong `src/lookup/service.ts`):** trong một phiên luyện, mỗi token chỉ có một lookup đang chạy. Lần tải trước và cú bấm ngay sau đó dùng chung một bộ request. Popup mở sau vẫn nhận ngay nghĩa đã có. Khi lookup kết thúc thì bị quên đi, để lần sau tra lại được nếu lần trước lỗi.
+- **Kết quả đo** (thời điểm thấy nghĩa / lúc có đủ IPA và audio): `you` từ 2,2 s / 2,2 s còn 0,85 s / 1,6 s; `question` từ 1,5 s / 1,5 s còn 0,5 s / 1,0 s. Thời gian con trỏ dừng trên từ trước khi bấm còn được trừ thêm.
+- **Hướng để dành:** REST `page/html` của `vi.wiktionary.org` chỉ mất khoảng 250 ms khi CDN đã lưu sẵn, nhưng trả HTML kiểu Parsoid nên phải viết lại parser. Chỉ làm nếu cách trên vẫn chưa đủ nhanh.
 
 ## Kiểm thử
 
@@ -187,6 +198,8 @@ export interface SpeechPort {
 2. **Luồng tra từ (`src/lookup/dictionary.test.ts`):**
    - Giao diện `vi`: lấy `vi.wiktionary.org` + bù IPA/audio thiếu từ `en.wiktionary.org`; từ chia tự tải kèm `base` mà không lấy nhầm `audio` của `base`; từ mới thiếu trên bản Việt (`podcast`) tự rơi sang `en.wiktionary.org`; thử lại dạng giữ chữ hoa cho danh từ riêng (`Monday`); lỗi bước phụ vẫn trả kết quả chính và không cache.
    - Giao diện `en`: tra trực tiếp `en.wiktionary.org`.
+   - Tốc độ: gọi phát âm `en` khi trang `vi` còn đang tải; `onPartial` nhận nghĩa trước phát âm (cả `vi` lẫn `en`) và trước từ gốc; bộ nhớ đệm chỉ lưu kết quả đầy đủ; từ trong bộ nhớ đệm không gọi `onPartial`.
+   - Dùng chung lookup (`src/lookup/service.test.ts`): cùng một token đang chạy chỉ gọi một lần, người đến sau vẫn nhận nghĩa đã có; sau khi lỗi thì tra lại được.
 3. **Phát âm (`src/lookup/speech.test.ts`):**
    - Có `audioUrl` thì phát qua `Audio` thay vì `speechSynthesis`; khi `Audio.play()` lỗi hoặc phát sự kiện `error` thì tự rơi về `speechSynthesis`; gọi `stop()` dừng cả hai.
 4. **Bộ nhớ đệm (`src/storage/dictionary-cache.test.ts`):**

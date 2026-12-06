@@ -338,6 +338,113 @@ describe('lookupWord', () => {
     expect(cache.map.size).toBe(0);
   });
 
+  describe('speed', () => {
+    const flush = () => new Promise((r) => setTimeout(r, 0));
+    /** The router, except that answers from `host` wait until `open()` is called. */
+    function gatedRouter(cfg: RouteConfig, host: 'vi.wiktionary.org' | 'en.wiktionary.org') {
+      const route = createRouter(cfg);
+      let open!: () => void;
+      const gate = new Promise<void>((r) => (open = r));
+      const fetch = vi.fn(async (url: string) => {
+        if (new URL(url).hostname === host) await gate;
+        return route(url);
+      });
+      const asked = (part: string) => fetch.mock.calls.some(([u]) => decodeURIComponent(String(u)).includes(part));
+      return { fetch, open, asked };
+    }
+    const HARD_CFG: RouteConfig = {
+      vi: { hard: VI_HARD },
+      enToc: { hard: EN_TOC_WITH_PRON },
+      enPron: { 'hard#2': EN_HARD_PRON },
+    };
+
+    it('asks en.wiktionary.org for the pronunciation while the vi page is still loading', async () => {
+      const { fetch, open, asked } = gatedRouter(HARD_CFG, 'vi.wiktionary.org');
+      const done = lookupWord('hard', { lang: 'vi', fetch, cache: memoryCache() });
+      await flush();
+      expect(asked('en.wiktionary.org/w/api.php?action=parse&page=hard&prop=tocdata')).toBe(true);
+
+      open();
+      expect(((await done) as WordInfo).audio.uk).toContain('En-uk-hard.ogg.mp3');
+    });
+
+    it('hands over the vi meaning before the en pronunciation arrives, and caches only the full entry', async () => {
+      const { fetch, open } = gatedRouter(HARD_CFG, 'en.wiktionary.org');
+      const cache = memoryCache();
+      const onPartial = vi.fn();
+      let finished = false;
+      const done = lookupWord('hard', { lang: 'vi', fetch, cache }, onPartial).then((r) => ((finished = true), r));
+      await flush();
+      expect(finished).toBe(false);
+      expect(onPartial).toHaveBeenCalledTimes(1);
+      const partial = onPartial.mock.calls[0]![0] as WordInfo;
+      expect(partial.entries[0]!.senses[0]!.text).toBe('Cứng, rắn.');
+      expect(partial.ipa).toEqual([{ label: null, text: '/ˈhɑːrd/' }]);
+      expect(partial.audio).toEqual({ us: 'https://upload.wikimedia.org/wikipedia/commons/transcoded/7/78/En-us-hard.ogg/En-us-hard.ogg.mp3' });
+
+      open();
+      const full = (await done) as WordInfo;
+      expect(full.audio.uk).toContain('En-uk-hard.ogg.mp3');
+      expect(cache.map.get('vi:hard')).toEqual(full);
+    });
+
+    it('hands over en definitions before the en pronunciation arrives in an English UI', async () => {
+      const route = createRouter({ enDef: { podcast: EN_PODCAST_DEFS }, enToc: { podcast: EN_TOC_WITH_PRON }, enPron: { 'podcast#2': EN_HARD_PRON } });
+      let open!: () => void;
+      const gate = new Promise<void>((r) => (open = r));
+      const fetch = vi.fn(async (url: string) => {
+        if (new URL(url).pathname === '/w/api.php') await gate;
+        return route(url);
+      });
+      const onPartial = vi.fn();
+      const done = lookupWord('podcast', { lang: 'en', fetch, cache: memoryCache() }, onPartial);
+      await flush();
+      expect(onPartial).toHaveBeenCalledTimes(1);
+      expect((onPartial.mock.calls[0]![0] as WordInfo).entries[0]!.senses[0]!.text).toBe('An audio program delivered over the Internet.');
+
+      open();
+      expect(((await done) as WordInfo).audio.uk).toContain('En-uk-hard.ogg.mp3');
+    });
+
+    it('hands over an inflected word before its base form arrives', async () => {
+      const route = createRouter({ vi: { walked: VI_WALKED, walk: VI_WALK } });
+      let open!: () => void;
+      const gate = new Promise<void>((r) => (open = r));
+      const fetch = vi.fn(async (url: string) => {
+        if (new URL(url).searchParams.get('page') === 'walk') await gate;
+        return route(url);
+      });
+      const onPartial = vi.fn();
+      const done = lookupWord('walked', { lang: 'vi', fetch, cache: memoryCache() }, onPartial);
+      await flush();
+      const latest = onPartial.mock.lastCall?.[0] as WordInfo | undefined;
+      expect(latest?.entries[0]!.partOfSpeech).toBe('Động từ');
+      expect(latest?.base).toBeUndefined();
+
+      open();
+      expect(((await done) as WordInfo).base?.word).toBe('walk');
+    });
+
+    it('asks for no pronunciation of a guessed base form that has no English entry', async () => {
+      const fetch = createRouter({});
+      expect(await lookupWord('walked', { lang: 'en', fetch, cache: memoryCache() })).toBe('not-found');
+      const tocPages = fetch.mock.calls
+        .map(([u]) => new URL(String(u)))
+        .filter((u) => u.searchParams.get('prop') === 'tocdata')
+        .map((u) => u.searchParams.get('page'));
+      expect(tocPages).toEqual(['walked']);
+    });
+
+    it('hands over nothing for a word served from the cache', async () => {
+      const cache = memoryCache();
+      const fetch = createRouter(HARD_CFG);
+      await lookupWord('hard', { lang: 'vi', fetch, cache });
+      const onPartial = vi.fn();
+      await lookupWord('hard', { lang: 'vi', fetch, cache }, onPartial);
+      expect(onPartial).not.toHaveBeenCalled();
+    });
+  });
+
   it('returns not-found without fetching when token has no letters, and caches not-found when nothing matches', async () => {
     const cache = memoryCache();
     const fetch = createRouter({});

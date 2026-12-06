@@ -7,7 +7,7 @@ import { loadCaptions } from '../captions/source';
 import type { CaptionTrack } from '../captions/types';
 import { createT, resolveLang, type Lang, type T } from '../i18n';
 import { lookupWord } from '../lookup/dictionary';
-import type { LookupService } from '../lookup/service';
+import { shareLookups, type LookupService } from '../lookup/service';
 import { createSpeechPort, type SpeechPort } from '../lookup/speech';
 import { createTranslatorPort, type TranslatorPort } from '../lookup/translator';
 import { SentencePlayer } from '../player/sentence-player';
@@ -303,9 +303,15 @@ export class DictationApp {
       translator: createTranslatorPort(globalThis as { Translator?: unknown }),
       speech: createSpeechPort(window),
     });
+    // Shared per practice: a word looked up ahead (hover, press) and then opened is fetched once.
+    const lookup = shareLookups((token, onPartial) =>
+      lookupWord(token, { lang, fetch: (url) => window.fetch(url), cache: parts.cache }, onPartial),
+    );
     return {
       lang,
-      lookup: (token) => lookupWord(token, { lang, fetch: (url) => window.fetch(url), cache: parts.cache }),
+      lookup,
+      // Ahead of a click: a failure here is shown, if at all, by the popup's own lookup.
+      prefetch: (token) => void lookup(token).catch(() => {}),
       translator: parts.translator,
       speech: parts.speech,
     };

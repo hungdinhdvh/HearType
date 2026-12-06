@@ -399,7 +399,7 @@ describe('DictationApp', () => {
     const one = [...root.querySelectorAll<HTMLButtonElement>('.dp-word-lookup')].find((b) => b.textContent === 'One')!;
     fireEvent.click(one);
     expect(root.querySelector('[data-testid=word-popup]')).not.toBeNull();
-    expect(lookup.lookup).toHaveBeenCalledWith('One');
+    expect(lookup.lookup).toHaveBeenCalledWith('One', expect.any(Function));
     await waitFor(() => expect(root.querySelector('[data-testid=popup-ipa]')).not.toBeNull());
 
     await app.stop();
@@ -412,6 +412,23 @@ describe('DictationApp', () => {
     fireEvent.input(root.querySelector('textarea')!, { target: { value: 'one two three' } });
     fireEvent.click([...root.querySelectorAll('button')].find((b) => b.textContent === 'Check')!);
     expect([...root.querySelectorAll('.dp-word-lookup')].map((b) => b.textContent)).toEqual(['One', 'two', 'three.']);
+  });
+
+  it('builds its own lookup service, in which a word pressed and then clicked is fetched once', async () => {
+    const fetch = vi.spyOn(window, 'fetch').mockImplementation(() => new Promise<Response>(() => {}));
+    await startApp();
+    const root = panelRoot()!;
+    fireEvent.input(root.querySelector('textarea')!, { target: { value: 'one two three' } });
+    fireEvent.click([...root.querySelectorAll('button')].find((b) => b.textContent === 'Check')!);
+    const one = [...root.querySelectorAll<HTMLButtonElement>('.dp-word-lookup')].find((b) => b.textContent === 'One')!;
+
+    fireEvent.pointerDown(one);
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    const asked = fetch.mock.calls.length;
+    fireEvent.click(one);
+    expect(root.querySelector('[data-testid=word-popup]')).not.toBeNull();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(fetch).toHaveBeenCalledTimes(asked);
   });
 
   it('moves the panel below the video in theater mode', async () => {

@@ -182,38 +182,67 @@ async function fetchEnPronunciation(
   return html ? parseEnPronunciation(html) : null;
 }
 
+type EnPron = { ipa: IpaItem[]; audio: WordAudio } | null;
+
 async function fetchEnPage(
   fetchFn: LookupDeps['fetch'],
   candidate: string,
+  enPron: (title: string) => Promise<EnPron>,
+  /** Ask for the pronunciation alongside the definitions (the word being opened) rather than once they exist. */
+  pronAhead: boolean,
   onPartialFailure: () => void,
+  onEntries?: (page: ResolvedPage) => void,
 ): Promise<ResolvedPage | null> {
+  const pronEarly = pronAhead ? enPron(candidate) : null;
   const defJson = await fetchJsonOrNullOn404(fetchFn, enDefUrl(candidate));
   if (!defJson) return null;
   const defs = parseEnDefinitions(defJson);
   if (!defs) return null;
-  let pron: { ipa: IpaItem[]; audio: WordAudio } | null = null;
-  try {
-    pron = await fetchEnPronunciation(fetchFn, candidate);
-  } catch {
-    onPartialFailure();
-  }
-  return {
+  const page: ResolvedPage = {
     word: candidate,
     sourceLang: 'en',
     sourceUrl: enWikiLink(candidate),
-    ipa: pron?.ipa ?? [],
-    audio: pron?.audio ?? {},
+    ipa: [],
+    audio: {},
     entries: defs.entries,
     inflectionOf: defs.inflectionOf,
   };
+  onEntries?.(page);
+  try {
+    const pron = await (pronEarly ?? enPron(candidate));
+    if (pron) {
+      page.ipa = pron.ipa;
+      page.audio = pron.audio;
+    }
+  } catch {
+    onPartialFailure();
+  }
+  return page;
 }
+
+const toWordInfo = (page: ResolvedPage, base?: BaseWordInfo): WordInfo => ({
+  word: page.word,
+  sourceLang: page.sourceLang,
+  sourceUrl: page.sourceUrl,
+  ipa: page.ipa,
+  audio: page.audio,
+  entries: page.entries,
+  ...(base ? { base } : {}),
+});
 
 /**
  * Looks up a token on vi.wiktionary.org / en.wiktionary.org, expanding 1-hop inflected lemmas into `base`
  * without copying `base` audio onto the surface word. Caches under `${lang}:${key}` unless a secondary
  * supplemental fetch failed.
+ *
+ * `onPartial` receives the entry as it stands whenever its meaning is known but its pronunciation or base
+ * form is still on the way, so the popup can show the meaning first. It is never called for a cached word.
  */
-export async function lookupWord(token: string, deps: LookupDeps): Promise<WordInfo | 'not-found'> {
+export async function lookupWord(
+  token: string,
+  deps: LookupDeps,
+  onPartial?: (info: WordInfo) => void,
+): Promise<WordInfo | 'not-found'> {
   const trimmed = trimToken(token);
   const primaryKey = lookupKey(token);
   const candidates = lookupCandidates(token);
@@ -235,12 +264,30 @@ export async function lookupWord(token: string, deps: LookupDeps): Promise<WordI
     partialFailure = true;
   };
 
-  const supplementFromEn = async (page: ResolvedPage, includeAudio: boolean): Promise<void> => {
+  /** One en.wiktionary.org pronunciation request per title for this lookup, however many steps ask for it. */
+  const enPronRequests = new Map<string, Promise<EnPron>>();
+  const enPron = (title: string): Promise<EnPron> => {
+    let req = enPronRequests.get(title);
+    if (!req) {
+      req = fetchEnPronunciation(deps.fetch, title);
+      // Started ahead of need: a failure nobody waits for must not surface as an unhandled rejection.
+      req.catch(() => {});
+      enPronRequests.set(title, req);
+    }
+    return req;
+  };
+
+  const supplementFromEn = async (
+    page: ResolvedPage,
+    includeAudio: boolean,
+    onEntries?: (page: ResolvedPage) => void,
+  ): Promise<void> => {
     if (page.sourceLang !== 'vi') return;
     const need = includeAudio ? needsPronSupplement(page.ipa, page.audio, true) : page.ipa.length === 0;
     if (!need) return;
+    onEntries?.(page);
     try {
-      const pron = await fetchEnPronunciation(deps.fetch, page.word);
+      const pron = await enPron(page.word);
       if (pron) {
         page.ipa = mergeIpa(page.ipa, pron.ipa);
         if (includeAudio) page.audio = mergeAudio(page.audio, pron.audio);
@@ -250,18 +297,26 @@ export async function lookupWord(token: string, deps: LookupDeps): Promise<WordI
     }
   };
 
-  const findAcrossCandidates = async (list: string[], includeAudio: boolean): Promise<ResolvedPage | null> => {
+  /** `onEntries` fires when a page's meaning is known but its pronunciation is still being fetched. */
+  const findAcrossCandidates = async (
+    list: string[],
+    includeAudio: boolean,
+    onEntries?: (page: ResolvedPage) => void,
+  ): Promise<ResolvedPage | null> => {
     if (deps.lang === 'vi') {
       for (const c of list) {
+        // vi pages rarely carry both UK and US audio, so the surface word nearly always needs en's
+        // pronunciation: ask for it alongside the vi page instead of after it.
+        if (includeAudio) void enPron(c);
         const viPage = await fetchViPage(deps.fetch, c);
         if (viPage) {
-          await supplementFromEn(viPage, includeAudio);
+          await supplementFromEn(viPage, includeAudio, onEntries);
           return viPage;
         }
       }
     }
     for (const c of list) {
-      const enPage = await fetchEnPage(deps.fetch, c, markPartialFailure);
+      const enPage = await fetchEnPage(deps.fetch, c, enPron, includeAudio, markPartialFailure, onEntries);
       if (enPage) return enPage;
     }
     return null;
@@ -278,10 +333,12 @@ export async function lookupWord(token: string, deps: LookupDeps): Promise<WordI
     };
   };
 
-  const surfacePage = await findAcrossCandidates(candidates, true);
+  const handOver = (page: ResolvedPage) => onPartial?.(toWordInfo(page));
+  const surfacePage = await findAcrossCandidates(candidates, true, handOver);
   if (surfacePage) {
     let base: BaseWordInfo | undefined;
     if (surfacePage.inflectionOf && surfacePage.inflectionOf.toLowerCase() !== surfacePage.word.toLowerCase()) {
+      handOver(surfacePage);
       try {
         base = await resolveLemma(surfacePage.inflectionOf);
       } catch {
@@ -289,15 +346,7 @@ export async function lookupWord(token: string, deps: LookupDeps): Promise<WordI
       }
     }
 
-    const result: WordInfo = {
-      word: surfacePage.word,
-      sourceLang: surfacePage.sourceLang,
-      sourceUrl: surfacePage.sourceUrl,
-      ipa: surfacePage.ipa,
-      audio: surfacePage.audio,
-      entries: surfacePage.entries,
-      ...(base ? { base } : {}),
-    };
+    const result = toWordInfo(surfacePage, base);
     const storeKey = surfacePage.word === primaryKey ? lowerCacheKey : exactCacheKey;
     if (!partialFailure) await deps.cache.put(storeKey, result);
     return result;

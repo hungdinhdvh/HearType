@@ -53,6 +53,7 @@ export function fakeLookupService(lang: Lang = 'vi') {
         entries: [{ partOfSpeech: lang === 'vi' ? 'Danh từ' : 'noun', senses: [{ text: 'A thing.', examples: [] }], idioms: [] }],
       };
     }),
+    prefetch: vi.fn(),
     translator: {
       availability: vi.fn(async (): Promise<TranslatorState> => 'available'),
       translate: vi.fn(async (text: string) => `vi:${text}`),

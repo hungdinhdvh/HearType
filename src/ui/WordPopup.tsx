@@ -33,7 +33,12 @@ const ACCENTS: { accent: Accent; label: MessageKey; text: string }[] = [
   { accent: 'us', label: 'listenUs', text: 'US' },
 ];
 
-type Entry = { kind: 'loading' } | { kind: 'found'; info: WordInfo } | { kind: 'not-found' } | { kind: 'failed' };
+type Entry =
+  | { kind: 'loading' }
+  /** `pending`: the meaning is here, the pronunciation or base form is still on its way. */
+  | { kind: 'found'; info: WordInfo; pending?: boolean }
+  | { kind: 'not-found' }
+  | { kind: 'failed' };
 type Meaning =
   | { kind: 'none' }
   | { kind: 'unavailable' }
@@ -111,10 +116,18 @@ export function WordPopup(p: WordPopupProps): JSX.Element {
 
   useEffect(() => {
     let live = true;
-    service.lookup(token).then(
-      (r) => live && setEntry({ token, value: r === 'not-found' ? { kind: 'not-found' } : { kind: 'found', info: r } }),
-      () => live && setEntry({ token, value: { kind: 'failed' } }),
-    );
+    let early: WordInfo | null = null;
+    service
+      .lookup(token, (info) => {
+        if (!live) return;
+        early = info;
+        setEntry({ token, value: { kind: 'found', info, pending: true } });
+      })
+      .then(
+        (r) => live && setEntry({ token, value: r === 'not-found' ? { kind: 'not-found' } : { kind: 'found', info: r } }),
+        // A meaning already on screen stays: only its pronunciation or base form could not be fetched.
+        () => live && setEntry({ token, value: early ? { kind: 'found', info: early } : { kind: 'failed' } }),
+      );
     return () => {
       live = false;
     };
@@ -147,6 +160,7 @@ export function WordPopup(p: WordPopupProps): JSX.Element {
 
   const m: Meaning = meaning?.token === token ? meaning.value : { kind: 'none' };
   const info = e.kind === 'found' ? e.info : null;
+  const pronPending = e.kind === 'found' && e.pending === true;
   const status: MessageKey | null =
     e.kind === 'loading' ? 'lookupLoading' : e.kind === 'not-found' ? 'lookupNotFound' : e.kind === 'failed' ? 'lookupFailed' : null;
 
@@ -178,9 +192,9 @@ export function WordPopup(p: WordPopupProps): JSX.Element {
           ✕
         </button>
       </div>
-      {info && info.ipa.length > 0 && (
-        <div class="dp-popup-row" data-testid="popup-ipa">
-          <span class="dp-popup-label">{t('ipa')}</span> {formatIpa(info.ipa)}
+      {info && (info.ipa.length > 0 || pronPending) && (
+        <div class="dp-popup-row" data-testid="popup-ipa" aria-busy={pronPending}>
+          <span class="dp-popup-label">{t('ipa')}</span> {info.ipa.length > 0 ? formatIpa(info.ipa) : '…'}
         </div>
       )}
       <div key={token} class="dp-popup-body" data-testid="popup-body" tabIndex={0}>

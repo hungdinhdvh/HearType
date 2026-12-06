@@ -1,4 +1,5 @@
 import { Fragment } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
 import { lookupKey } from '../lookup/dictionary';
 import type { CheckResult } from '../scoring/check';
 import { letterCount, maskToken } from '../scoring/mask';
@@ -18,10 +19,17 @@ export interface ResultLineProps {
   onLookup?: (wordIdx: number) => void;
   /** The word whose popup is open. */
   lookupIdx?: number | null;
+  /** Called when the learner is about to open a word (pointer resting on it, or pressed), to look it up ahead. */
+  onPrefetch?: (wordIdx: number) => void;
 }
+
+/** How long the pointer rests on a word before it is looked up ahead: passing over a sentence looks nothing up. */
+const PREFETCH_HOVER_MS = 120;
 
 /** The checked sentence: right words in full, wrong words masked (clickable to skip), or the whole answer. */
 export function ResultLine(p: ResultLineProps) {
+  const hover = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(hover.current), []);
   const hasHints = Object.keys(p.hints).length > 0;
   if (!p.check && !p.answerShown && !hasHints) return null;
 
@@ -34,6 +42,15 @@ export function ResultLine(p: ResultLineProps) {
         data-word-idx={i}
         aria-expanded={p.lookupIdx === i}
         onClick={() => p.onLookup?.(i)}
+        onPointerEnter={() => {
+          clearTimeout(hover.current);
+          hover.current = setTimeout(() => p.onPrefetch?.(i), PREFETCH_HOVER_MS);
+        }}
+        onPointerLeave={() => clearTimeout(hover.current)}
+        onPointerDown={() => {
+          clearTimeout(hover.current);
+          p.onPrefetch?.(i);
+        }}
       >
         {token}
       </button>

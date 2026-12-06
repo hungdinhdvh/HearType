@@ -354,6 +354,7 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
           onSplit={splitMode ? (atWordIdx) => p.dispatch({ type: 'split', atWordIdx }) : undefined}
           onLookup={lookup ? (wordIdx) => setLookupOpen(lookupIdx === wordIdx ? null : { at, wordIdx }) : undefined}
           lookupIdx={lookupIdx}
+          onPrefetch={lookup ? (wordIdx) => lookup.prefetch(tokens[wordIdx]!) : undefined}
         />
         {lookup && openToken !== undefined && (
           <div class="dp-popup-anchor" ref={popupBox}>
