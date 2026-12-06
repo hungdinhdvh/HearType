@@ -11,6 +11,7 @@ type Result = { state: SessionState; effects: SessionEffect[] };
 const PERSIST: SessionEffect = { type: 'persist' };
 const unchanged = (state: SessionState): Result => ({ state, effects: [] });
 const isFinished = (p: SentenceProgress | undefined) => p?.status === 'done' || p?.status === 'revealed';
+const isRevealedOrRight = (s: SessionState) => s.answerShown || s.lastCheck?.allCorrect === true;
 const tokensOf = (s: Sentence) => s.words.map((w) => w.text);
 
 export function currentSentence(s: SessionState): Sentence {
@@ -104,7 +105,7 @@ function hintTarget(s: SessionState): number {
 
 /** Hint would show something: some word (a wrong one, after a check) still has hidden letters. */
 export function canHint(s: SessionState): boolean {
-  return s.sentences.length > 0 && hintTarget(s) !== -1;
+  return s.sentences.length > 0 && !isRevealedOrRight(s) && hintTarget(s) !== -1;
 }
 
 function rebuild(s: SessionState, edit: SegEdit): SessionState | null {
@@ -130,6 +131,7 @@ export function reduce(s: SessionState, a: SessionAction): Result {
     }
 
     case 'hint': {
+      if (isRevealedOrRight(s)) return unchanged(s);
       const idx = hintTarget(s);
       const word = sentence.words[idx];
       if (!word) return unchanged(s);
@@ -138,6 +140,7 @@ export function reduce(s: SessionState, a: SessionAction): Result {
     }
 
     case 'reveal': {
+      if (isRevealedOrRight(s)) return unchanged(s);
       const next: SentenceProgress =
         p?.status === 'done' ? p : { firstCheckCorrect: 0, firstCheckTotal: 0, ...p, status: 'revealed' };
       return { state: { ...withProgress(s, sentence.id, next), answerShown: true }, effects: [PERSIST] };

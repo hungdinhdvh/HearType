@@ -341,6 +341,66 @@ describe('SentencePlayer: play bar controls', () => {
   });
 });
 
+describe('SentencePlayer: stepSeek', () => {
+  const S = { startMs: 1000, endMs: 5000 };
+
+  it('rewinds 2s from audibleEnd and plays to stopPoint when paused after finishing the sentence (Review Focus #2)', () => {
+    port.t = 5000 + TAIL_MS;
+    port.paused = true;
+    player.setRate(0.8);
+    port.setPlaybackRate.mockClear();
+
+    player.stepSeek(S, -2000);
+    expect(port.seekMs).toHaveBeenCalledWith(3000);
+    expect(port.setPlaybackRate).toHaveBeenCalledWith(0.8);
+    expect(port.play).toHaveBeenCalledTimes(1);
+    expect(player.active).toBe(true);
+
+    port.frameAt(5000 + TAIL_MS - 1);
+    expect(port.pause).not.toHaveBeenCalled();
+    port.frameAt(5000 + TAIL_MS);
+    expect(port.pause).toHaveBeenCalledTimes(1);
+    expect(player.active).toBe(false);
+  });
+
+  it('steps forward mid-sentence and still stops before a back-to-back neighbour', () => {
+    const B = { startMs: 1000, endMs: 6000, notAfterMs: 6000 };
+    port.t = 1500;
+    player.stepSeek(B, 2000);
+    expect(port.seekMs).toHaveBeenCalledWith(3500);
+    expect(port.play).toHaveBeenCalledTimes(1);
+
+    port.frameAt(6000 - END_GUARD_MS);
+    expect(port.pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('replays from cuePoint when rewinding reaches or passes startMs', () => {
+    port.t = 2200;
+    player.stepSeek(S, -2000);
+    expect(port.seekMs).toHaveBeenCalledWith(1000 - LEAD_IN_MS);
+    expect(port.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('seeks to audibleEnd and pauses without watching frames when stepping forward reaches the end', () => {
+    port.t = 4000;
+    player.stepSeek(S, 2000);
+    expect(port.seekMs).toHaveBeenCalledWith(5000);
+    expect(port.pause).toHaveBeenCalledTimes(1);
+    expect(port.play).not.toHaveBeenCalled();
+    expect(player.active).toBe(false);
+    expect(port.frames.size).toBe(0);
+  });
+
+  it('does nothing while an ad is showing', () => {
+    port.ad = true;
+    port.t = 4000;
+    player.stepSeek(S, -2000);
+    expect(port.seekMs).not.toHaveBeenCalled();
+    expect(port.play).not.toHaveBeenCalled();
+    expect(port.pause).not.toHaveBeenCalled();
+  });
+});
+
 describe('createVideoPort', () => {
   it('drives the main video element of the player', () => {
     document.body.innerHTML = '<div id="movie_player" class="ad-showing"><video class="html5-main-video"></video></div>';

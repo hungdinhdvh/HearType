@@ -12,6 +12,8 @@ export const TAIL_MS = 200;
 export const END_GUARD_MS = 150;
 /** A playhead further than this outside the sentence means the learner seeked. */
 export const USER_JUMP_TOLERANCE_MS = 1000;
+/** Step size for keyboard seeking inside the current sentence. */
+export const SEEK_STEP_MS = 2000;
 /** Slack for reading back the cue point (`startMs - LEAD_IN_MS`) through the video's float seconds. */
 const CUE_SLACK_MS = 50;
 
@@ -132,6 +134,30 @@ export class SentencePlayer {
     this.port.seekMs(Math.min(Math.max(ms, range.startMs), range.endMs));
     if (!playing) return;
     this.range = copy(range);
+    this.stopFrames = this.port.onFrame(() => this.onFrame());
+  }
+
+  /** Keyboard ±step seek: clamps inside `[startMs, audibleEnd]` and plays on to the sentence end. */
+  stepSeek(range: PlayRange, deltaMs: number): void {
+    if (this.port.isAdShowing()) return;
+    const end = audibleEnd(range);
+    const base = Math.min(Math.max(this.port.currentTimeMs(), range.startMs), end);
+    const target = Math.min(Math.max(base + deltaMs, range.startMs), end);
+    if (target >= end) {
+      this.cancel();
+      this.port.seekMs(end);
+      this.port.pause();
+      return;
+    }
+    if (target <= range.startMs) {
+      this.play(range);
+      return;
+    }
+    this.cancel();
+    this.range = copy(range);
+    this.port.seekMs(target);
+    this.port.setPlaybackRate(this.rate);
+    this.port.play();
     this.stopFrames = this.port.onFrame(() => this.onFrame());
   }
 

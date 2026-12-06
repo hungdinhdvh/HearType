@@ -4,7 +4,7 @@ import { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { AD_POLL_MS, type PlayerPort } from '../player/video-port';
 import { loadProgress, saveProgress } from '../storage/progress';
-import { updateSettings } from '../storage/settings';
+import { getSettings, updateSettings } from '../storage/settings';
 import { fakeLookupService } from '../ui/test-utils';
 import type { MainBridge } from '../youtube/bridge-client';
 import type { CapturedTimedtext, PlayerInfo } from '../youtube/bridge-protocol';
@@ -450,5 +450,110 @@ describe('DictationApp', () => {
     await startApp();
     document.querySelector('ytd-watch-flexy')!.setAttribute('theater', '');
     await waitFor(() => expect(document.querySelector('#below > dictation-practice-panel')).not.toBeNull());
+  });
+
+  it('drives play/pause, ±2s seek, hint, reveal, replay and speed stepping from keyboard shortcuts', async () => {
+    const longJson3 = {
+      events: [
+        { tStartMs: 1000, dDurationMs: 5000, segs: [{ utf8: 'One two three.' }] },
+        { tStartMs: 8000, dDurationMs: 2000, segs: [{ utf8: 'Four five six.' }] },
+      ],
+    };
+    let paused = true;
+    let t = 900;
+    const port = {
+      ...fakePort(),
+      currentTimeMs: () => t,
+      isPaused: () => paused,
+      seekMs: vi.fn((ms: number) => {
+        t = ms;
+      }),
+      play: vi.fn(() => {
+        paused = false;
+      }),
+      pause: vi.fn(() => {
+        paused = true;
+      }),
+    };
+    const { bridge } = await startApp(fakeBridge(INFO, [{ url: TT, body: JSON.stringify(longJson3) }]), port);
+    const textarea = panelRoot()!.querySelector('textarea')!;
+    const pressAlt = (code: string, key: string) =>
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key, code, altKey: true, bubbles: true, composed: true, cancelable: true }));
+
+    port.seekMs.mockClear();
+    port.play.mockClear();
+    port.pause.mockClear();
+
+    pressAlt('KeyK', '˚');
+    expect(port.play).toHaveBeenCalledTimes(1);
+    pressAlt('KeyK', '˚');
+    expect(port.pause).toHaveBeenCalledTimes(1);
+
+    t = 1500;
+    pressAlt('KeyL', '¬');
+    expect(port.seekMs).toHaveBeenLastCalledWith(3500);
+    expect(port.play).toHaveBeenCalledTimes(2);
+
+    t = 6200;
+    paused = true;
+    pressAlt('KeyJ', '∆');
+    expect(port.seekMs).toHaveBeenLastCalledWith(4000);
+    expect(port.play).toHaveBeenCalledTimes(3);
+
+    pressAlt('KeyR', '®');
+    expect(port.seekMs).toHaveBeenLastCalledWith(900);
+    expect(port.play).toHaveBeenCalledTimes(4);
+
+    pressAlt('KeyH', '˙');
+    expect(panelRoot()!.querySelector('[data-testid="result-line"]')?.textContent).toContain('O**');
+
+    pressAlt('KeyS', 'ß');
+    expect(panelRoot()!.querySelector('[data-testid="result-line"]')?.textContent).toContain('One two three.');
+
+    port.setPlaybackRate.mockClear();
+    bridge.setRate.mockClear();
+    pressAlt('BracketLeft', '“');
+    expect(port.setPlaybackRate).toHaveBeenLastCalledWith(0.9);
+    await waitFor(async () => expect((await getSettings()).playbackRate).toBe(0.9));
+    expect(bridge.setRate).toHaveBeenLastCalledWith(0.9);
+
+    pressAlt('BracketRight', '‘');
+    expect(port.setPlaybackRate).toHaveBeenLastCalledWith(1);
+    await waitFor(async () => expect((await getSettings()).playbackRate).toBe(1));
+
+    for (let i = 0; i < 20; i++) pressAlt('BracketLeft', '“');
+    expect(port.setPlaybackRate).toHaveBeenLastCalledWith(0.25);
+    for (let i = 0; i < 25; i++) pressAlt('BracketRight', '‘');
+    expect(port.setPlaybackRate).toHaveBeenLastCalledWith(2);
+  });
+
+  it('ignores new hotkeys while the resume prompt is open', async () => {
+    await saveProgress({
+      videoId: 'vid',
+      title: 'A talk',
+      track: { languageCode: 'en', kind: 'manual', vssId: '.en' },
+      sentenceCount: 3,
+      currentSentenceId: 4000,
+      sentences: { 1000: { status: 'done', firstCheckCorrect: 3, firstCheckTotal: 3 } },
+      segmentationEdits: [],
+      updatedAt: 1,
+    });
+    const { port, bridge } = await startApp();
+    expect(panelText()).toContain('Continue from sentence 2?');
+    port.play.mockClear();
+    port.setPlaybackRate.mockClear();
+    bridge.setRate.mockClear();
+
+    for (const [code, key] of [
+      ['KeyK', 'k'],
+      ['KeyS', 's'],
+      ['BracketLeft', '['],
+    ] as const) {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key, code, altKey: true, bubbles: true, composed: true, cancelable: true }));
+    }
+    expect(port.play).not.toHaveBeenCalled();
+    expect(port.setPlaybackRate).not.toHaveBeenCalled();
+    expect(bridge.setRate).not.toHaveBeenCalled();
+    expect(panelText()).toContain('Continue from sentence 2?');
   });
 });

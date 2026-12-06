@@ -10,7 +10,7 @@ import { lookupWord } from '../lookup/dictionary';
 import { shareLookups, type LookupService } from '../lookup/service';
 import { createSpeechPort, type SpeechPort } from '../lookup/speech';
 import { createTranslatorPort, type TranslatorPort } from '../lookup/translator';
-import { rangeAmong, SentencePlayer, type PlayRange } from '../player/sentence-player';
+import { rangeAmong, SEEK_STEP_MS, SentencePlayer, type PlayRange } from '../player/sentence-player';
 import { waitWhileAd, type PlayerPort } from '../player/video-port';
 import { installHotkeys, type HotkeyCommand } from '../session/hotkeys';
 import { reconcileProgress } from '../session/reconcile';
@@ -19,7 +19,7 @@ import type { SessionAction, SessionState } from '../session/types';
 import { getCachedCaptions, putCachedCaptions } from '../storage/caption-cache';
 import { createDictionaryCache, type DictionaryCache } from '../storage/dictionary-cache';
 import { loadProgress, saveProgress } from '../storage/progress';
-import type { Layout, PlaybackRate, Settings } from '../storage/schema';
+import { PLAYBACK_RATES, type Layout, type PlaybackRate, type Settings } from '../storage/schema';
 import { getSettings, updateSettings } from '../storage/settings';
 import { DictationPanel, type NoticeKey } from '../ui/DictationPanel';
 import type { PlaybackClock } from '../ui/SentenceBar';
@@ -459,9 +459,32 @@ export class DictationApp {
     if (p.state && !p.resume) this.player.seek(currentRange(p.state), ms);
   }
 
+  private stepRate(p: Practice, delta: -1 | 1): void {
+    if (!p.state || p.resume) return;
+    const idx = PLAYBACK_RATES.indexOf(p.settings.playbackRate);
+    const nextIdx = Math.min(Math.max((idx === -1 ? 0 : idx) + delta, 0), PLAYBACK_RATES.length - 1);
+    const next = PLAYBACK_RATES[nextIdx]!;
+    if (next !== p.settings.playbackRate) void this.setRate(p, next);
+  }
+
   private onCommand(p: Practice, c: HotkeyCommand): void {
-    if (c === 'replay') this.replay(p);
-    else this.dispatch(p, { type: c });
+    if (!p.state || p.resume) return;
+    switch (c) {
+      case 'replay':
+        return this.replay(p);
+      case 'togglePlay':
+        return this.togglePlay(p);
+      case 'seekBack':
+        return this.player.stepSeek(currentRange(p.state), -SEEK_STEP_MS);
+      case 'seekForward':
+        return this.player.stepSeek(currentRange(p.state), SEEK_STEP_MS);
+      case 'rateDown':
+        return this.stepRate(p, -1);
+      case 'rateUp':
+        return this.stepRate(p, 1);
+      default:
+        return this.dispatch(p, { type: c });
+    }
   }
 
   private ensureHotkeys(p: Practice): void {

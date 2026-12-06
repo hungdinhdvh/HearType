@@ -129,6 +129,18 @@ describe('hint', () => {
     const { state } = run(fresh(), type('I want hme today'), ENTER, ...hints);
     expect(state.hints).toEqual({ 1: 4, 2: 4 });
   });
+  it('does nothing once the answer is shown or all words are right', () => {
+    const revealed = run(fresh(), { type: 'reveal' }).state;
+    const afterReveal = reduce(revealed, { type: 'hint' });
+    expect(afterReveal.state).toBe(revealed);
+    expect(afterReveal.effects).toEqual([]);
+    expect(afterReveal.state.hints).toEqual({});
+
+    const right = run(fresh(), type('I went home today'), ENTER).state;
+    const afterRight = reduce(right, { type: 'hint' });
+    expect(afterRight.state).toBe(right);
+    expect(afterRight.effects).toEqual([]);
+  });
 });
 
 describe('first wrong word shown after a check (panel-tabs design)', () => {
@@ -173,9 +185,18 @@ describe('reveal, next, prev, goto', () => {
     expect(state.progress[A]?.status).toBe('revealed');
     expect(effects).toEqual([{ type: 'persist' }]);
   });
-  it('reveal keeps a done sentence done', () => {
-    const { state } = run(fresh(), type('I went home today'), ENTER, { type: 'reveal' });
-    expect(state.progress[A]?.status).toBe('done');
+  it('reveal keeps a done sentence done and does nothing once already revealed or all words are right', () => {
+    const right = run(fresh(), type('I went home today'), ENTER).state;
+    const afterRight = reduce(right, { type: 'reveal' });
+    expect(afterRight.state).toBe(right);
+    expect(afterRight.effects).toEqual([]);
+    expect(afterRight.state.answerShown).toBe(false);
+    expect(afterRight.state.progress[A]?.status).toBe('done');
+
+    const revealed = run(fresh(), { type: 'reveal' }).state;
+    const afterReveal = reduce(revealed, { type: 'reveal' });
+    expect(afterReveal.state).toBe(revealed);
+    expect(afterReveal.effects).toEqual([]);
   });
   it('next moves on and plays, leaving the status untouched', () => {
     const before = run(fresh(), type('I want'), ENTER).state;
