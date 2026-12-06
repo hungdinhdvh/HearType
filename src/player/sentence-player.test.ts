@@ -391,6 +391,17 @@ describe('SentencePlayer: stepSeek', () => {
     expect(port.frames.size).toBe(0);
   });
 
+  it('replays from cuePoint when resume is called after stepSeek reached audibleEnd', () => {
+    port.t = 4000;
+    player.stepSeek(S, 2000);
+    port.seekMs.mockClear();
+    port.play.mockClear();
+
+    player.resume(S);
+    expect(port.seekMs).toHaveBeenCalledWith(1000 - LEAD_IN_MS);
+    expect(port.play).toHaveBeenCalledTimes(1);
+  });
+
   it('does nothing while an ad is showing', () => {
     port.ad = true;
     port.t = 4000;

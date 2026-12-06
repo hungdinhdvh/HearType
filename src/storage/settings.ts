@@ -16,10 +16,16 @@ export async function getSettings(): Promise<Settings> {
   return withDefaults(await storage.getItem<Partial<Settings>>(KEY));
 }
 
-export async function updateSettings(patch: Partial<Settings>): Promise<Settings> {
-  const next = { ...(await getSettings()), ...patch };
-  await storage.setItem(KEY, next);
-  return next;
+let pendingWrite: Promise<unknown> = Promise.resolve();
+
+export function updateSettings(patch: Partial<Settings>): Promise<Settings> {
+  const run = pendingWrite.then(async () => {
+    const next = { ...(await getSettings()), ...patch };
+    await storage.setItem(KEY, next);
+    return next;
+  });
+  pendingWrite = run.catch(() => {});
+  return run;
 }
 
 export function watchSettings(cb: (s: Settings) => void): () => void {

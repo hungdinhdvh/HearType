@@ -109,8 +109,8 @@ export class SentencePlayer {
    */
   resume(range: PlayRange): void {
     const t = this.port.currentTimeMs();
-    // Past the stop point the sentence is over (it may stop before endMs): ▶ plays it again from the start.
-    const inside = t >= cuePoint(range) - CUE_SLACK_MS && t < stopPoint(range);
+    // At or past audibleEnd the learner has heard the sentence: ▶ plays it again from the start instead of just the tail.
+    const inside = t >= cuePoint(range) - CUE_SLACK_MS && t < audibleEnd(range) - CUE_SLACK_MS;
     if (!inside || this.port.isAdShowing()) return this.play(range);
     this.cancel();
     this.range = copy(range);

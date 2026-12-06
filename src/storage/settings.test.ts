@@ -29,4 +29,12 @@ describe('settings', () => {
     await vi.waitFor(() => expect(cb).toHaveBeenCalledWith({ ...DEFAULT_SETTINGS, uiLanguage: 'vi' }));
     unwatch();
   });
+  it('serializes concurrent updates so rapid rate steps and layout changes never clobber each other', async () => {
+    await Promise.all([
+      updateSettings({ playbackRate: 0.9 }),
+      updateSettings({ playbackRate: 0.8 }),
+      updateSettings({ layout: 'below' }),
+    ]);
+    expect(await getSettings()).toEqual({ ...DEFAULT_SETTINGS, playbackRate: 0.8, layout: 'below' });
+  });
 });
