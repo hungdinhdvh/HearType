@@ -1,4 +1,67 @@
-export type HotkeyCommand = 'replay' | 'next' | 'prev' | 'enter';
+export type Platform = 'mac' | 'other';
+
+export interface PlatformNav {
+  userAgentData?: { platform?: string };
+  platform?: string;
+  userAgent?: string;
+}
+
+export type HotkeyCommand =
+  | 'enter'
+  | 'replay'
+  | 'togglePlay'
+  | 'seekBack'
+  | 'seekForward'
+  | 'prev'
+  | 'next'
+  | 'hint'
+  | 'reveal'
+  | 'rateDown'
+  | 'rateUp';
+
+export interface ShortcutLabels {
+  ctrl: string;
+  replayCombo: string;
+  replay: string;
+  togglePlay: string;
+  seekBack: string;
+  seekForward: string;
+  prev: string;
+  next: string;
+  hint: string;
+  reveal: string;
+  rateDown: string;
+  rateUp: string;
+  enter: string;
+}
+
+export function detectPlatform(
+  nav: PlatformNav | undefined = typeof navigator !== 'undefined' ? (navigator as PlatformNav) : undefined,
+): Platform {
+  const raw = nav?.userAgentData?.platform || nav?.platform || nav?.userAgent || '';
+  return /mac|iphone|ipad|ipod/i.test(raw) ? 'mac' : 'other';
+}
+
+export function shortcutLabels(platform: Platform): ShortcutLabels {
+  const ctrl = platform === 'mac' ? '⌃' : 'Ctrl';
+  const alt = (key: string) => (platform === 'mac' ? `⌥+${key}` : `Alt+${key}`);
+  const replay = alt('R');
+  return {
+    ctrl,
+    replayCombo: `${ctrl} / ${replay}`,
+    replay,
+    togglePlay: alt('K'),
+    seekBack: alt('J'),
+    seekForward: alt('L'),
+    prev: alt(','),
+    next: alt('.'),
+    hint: alt('H'),
+    reveal: alt('S'),
+    rateDown: alt('['),
+    rateUp: alt(']'),
+    enter: 'Enter',
+  };
+}
 
 export interface KeyEventLike {
   type: 'keydown' | 'keyup' | 'keypress';
@@ -26,7 +89,20 @@ export interface KeyDecision {
   stopPropagation: boolean;
 }
 
-/** Hotkey rules of spec 5.7 as a pure state machine (the only state: a lone Ctrl press pending). */
+const ALT_CHORDS: Record<string, { command: HotkeyCommand; allowRepeat: boolean }> = {
+  KeyR: { command: 'replay', allowRepeat: false },
+  KeyK: { command: 'togglePlay', allowRepeat: false },
+  KeyJ: { command: 'seekBack', allowRepeat: true },
+  KeyL: { command: 'seekForward', allowRepeat: true },
+  Comma: { command: 'prev', allowRepeat: true },
+  Period: { command: 'next', allowRepeat: true },
+  KeyH: { command: 'hint', allowRepeat: true },
+  KeyS: { command: 'reveal', allowRepeat: false },
+  BracketLeft: { command: 'rateDown', allowRepeat: false },
+  BracketRight: { command: 'rateUp', allowRepeat: false },
+};
+
+/** Hotkey rules of spec 5.7 (amended by cross-platform hotkeys spec) as a pure state machine. */
 export function createHotkeyMachine(): { handle(e: KeyEventLike, ctx: KeyContext): KeyDecision; reset(): void } {
   let ctrlPending = false;
 
@@ -43,16 +119,33 @@ export function createHotkeyMachine(): { handle(e: KeyEventLike, ctx: KeyContext
 
       if (e.type === 'keydown') {
         if (e.key === 'Control') {
-          if (!e.repeat) ctrlPending = true;
+          if (e.altKey || e.metaKey || e.shiftKey) ctrlPending = false;
+          else if (!e.repeat) ctrlPending = true;
           return decision;
         }
         ctrlPending = false;
 
-        if (e.altKey && !e.ctrlKey && !e.metaKey && (e.code === 'Period' || e.code === 'Comma')) {
-          return { ...decision, command: e.code === 'Period' ? 'next' : 'prev', preventDefault: true };
+        if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+          const chord = ALT_CHORDS[e.code];
+          if (chord) {
+            return {
+              ...decision,
+              command: e.repeat && !chord.allowRepeat ? null : chord.command,
+              preventDefault: true,
+            };
+          }
         }
-        if (e.key === 'Enter' && ctx.inPanelInput && !e.isComposing && e.keyCode !== 229 && !e.shiftKey) {
-          return { ...decision, command: 'enter', preventDefault: true };
+        if (
+          e.key === 'Enter' &&
+          ctx.inPanelInput &&
+          !e.isComposing &&
+          e.keyCode !== 229 &&
+          !e.shiftKey &&
+          !e.ctrlKey &&
+          !e.altKey &&
+          !e.metaKey
+        ) {
+          return { ...decision, command: e.repeat ? null : 'enter', preventDefault: true };
         }
         return decision;
       }
@@ -123,11 +216,15 @@ export function installHotkeys(win: Window, host: HTMLElement, onCommand: (c: Ho
   const types = ['keydown', 'keyup', 'keypress'] as const;
   types.forEach((t) => win.addEventListener(t, onKey as EventListener, true));
   win.addEventListener('mousedown', onReset, true);
+  win.addEventListener('compositionstart', onReset, true);
   win.addEventListener('blur', onReset);
+  win.document.addEventListener('visibilitychange', onReset);
 
   return () => {
     types.forEach((t) => win.removeEventListener(t, onKey as EventListener, true));
     win.removeEventListener('mousedown', onReset, true);
+    win.removeEventListener('compositionstart', onReset, true);
     win.removeEventListener('blur', onReset);
+    win.document.removeEventListener('visibilitychange', onReset);
   };
 }
