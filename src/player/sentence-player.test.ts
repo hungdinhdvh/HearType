@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { LEAD_IN_MS, SentencePlayer, TAIL_MS } from './sentence-player';
+import { audibleEnd, END_GUARD_MS, LEAD_IN_MS, rangeAmong, SentencePlayer, TAIL_MS } from './sentence-player';
 import { AD_POLL_MS, createVideoPort, waitWhileAd, type PlayerPort } from './video-port';
 
 class FakePort implements PlayerPort {
@@ -153,6 +153,88 @@ describe('SentencePlayer', () => {
   it('never seeks before zero', () => {
     player.play({ startMs: 50, endMs: 900 });
     expect(port.seekMs).toHaveBeenCalledWith(0);
+  });
+});
+
+describe('SentencePlayer: neighbouring sentences', () => {
+  // Close neighbours: the sentence before ends at 4950, the one after starts at 8050.
+  const S = { startMs: 5000, endMs: 8000, notBeforeMs: 4950, notAfterMs: 8050 };
+  /** Plays `range` from its cue point and returns the playhead where the player paused. */
+  const stopOf = (range: typeof S) => {
+    player.play(range);
+    for (let t = port.t; t < 20000 && !port.pause.mock.calls.length; t++) port.frameAt(t);
+    return port.t;
+  };
+
+  it('stops END_GUARD_MS before the next sentence starts, so none of its first sound plays', () => {
+    expect(stopOf(S)).toBe(8050 - END_GUARD_MS);
+  });
+
+  it('stops END_GUARD_MS before the next sentence for back-to-back captions, where the sentence ends as the next starts', () => {
+    expect(stopOf({ startMs: 840, endMs: 1640, notBeforeMs: 840, notAfterMs: 1640 })).toBe(1640 - END_GUARD_MS);
+  });
+
+  it('starts where the previous sentence ends when that comes after the lead-in, for play and cue', () => {
+    player.play(S);
+    expect(port.seekMs).toHaveBeenLastCalledWith(4950);
+    player.cue(S);
+    expect(port.seekMs).toHaveBeenLastCalledWith(4950);
+  });
+
+  it('keeps the full lead-in and tail when the neighbours are farther away', () => {
+    const far = { startMs: 5000, endMs: 8000, notBeforeMs: 3000, notAfterMs: 9000 };
+    expect(stopOf(far)).toBe(8000 + TAIL_MS);
+    expect(port.seekMs).toHaveBeenCalledWith(5000 - LEAD_IN_MS);
+  });
+
+  it('cuts at most END_GUARD_MS off the sentence when a neighbour overlaps it, and never starts after it', () => {
+    expect(stopOf({ startMs: 5000, endMs: 8000, notBeforeMs: 5300, notAfterMs: 7700 })).toBe(8000 - END_GUARD_MS);
+    expect(port.seekMs).toHaveBeenCalledWith(5000);
+  });
+
+  it('still stops before the next sentence after a seek or a resume', () => {
+    player.play(S);
+    player.seek(S, 6000);
+    port.frameAt(8050 - END_GUARD_MS);
+    expect(port.pause).toHaveBeenCalledTimes(1);
+
+    port.t = 6000;
+    player.resume(S);
+    port.frameAt(8050 - END_GUARD_MS);
+    expect(port.pause).toHaveBeenCalledTimes(2);
+  });
+
+  it('replays the sentence from its start when ▶ is pressed after it stopped before the next one', () => {
+    stopOf(S);
+    port.seekMs.mockClear();
+    player.resume(S);
+    expect(port.seekMs).toHaveBeenCalledWith(4950);
+    expect(port.play).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('audibleEnd', () => {
+  it('is where playback stops when that comes before the sentence end (back-to-back captions)', () => {
+    expect(audibleEnd({ startMs: 840, endMs: 1640, notBeforeMs: 840, notAfterMs: 1640 })).toBe(1640 - END_GUARD_MS);
+  });
+
+  it('is the sentence end when playback runs on past it into a gap, or there is no next sentence', () => {
+    expect(audibleEnd({ startMs: 5000, endMs: 8000, notAfterMs: 9000 })).toBe(8000);
+    expect(audibleEnd({ startMs: 5000, endMs: 8000 })).toBe(8000);
+  });
+});
+
+describe('rangeAmong', () => {
+  const sentence = (startMs: number, endMs: number) => ({ id: startMs, startMs, endMs, text: 'x', words: [] });
+  const all = [sentence(0, 840), sentence(840, 1640), sentence(1640, 4160)];
+
+  it('bounds a sentence by the end of the one before and the start of the one after', () => {
+    expect(rangeAmong(all, all[1]!)).toEqual({ startMs: 840, endMs: 1640, notBeforeMs: 840, notAfterMs: 1640 });
+  });
+
+  it('leaves the first sentence unbounded before and the last unbounded after', () => {
+    expect(rangeAmong(all, all[0]!)).toEqual({ startMs: 0, endMs: 840, notAfterMs: 840 });
+    expect(rangeAmong(all, all[2]!)).toEqual({ startMs: 1640, endMs: 4160, notBeforeMs: 1640 });
   });
 });
 

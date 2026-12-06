@@ -180,6 +180,21 @@ describe('DictationApp', () => {
     expect(port.play).toHaveBeenCalledTimes(1);
   });
 
+  it('plays back-to-back captions without the lead-in or tail reaching into the neighbouring sentences', async () => {
+    const backToBack = {
+      events: [
+        { tStartMs: 1000, dDurationMs: 3000, segs: [{ utf8: 'One two three.' }] },
+        { tStartMs: 4000, dDurationMs: 3000, segs: [{ utf8: 'Four five six.' }] },
+        { tStartMs: 7000, dDurationMs: 3000, segs: [{ utf8: 'Seven eight nine.' }] },
+      ],
+    };
+    const { port } = await startApp(fakeBridge(INFO, [{ url: TT, body: JSON.stringify(backToBack) }]));
+    port.seekMs.mockClear();
+    const nextBtn = [...panelRoot()!.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Next sentence')!;
+    fireEvent.click(nextBtn);
+    expect(port.seekMs).toHaveBeenCalledWith(4000);
+  });
+
   it('jumps directly to a typed sentence number on Enter through the global hotkey guard', async () => {
     const { port } = await startApp();
     port.seekMs.mockClear();

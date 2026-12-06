@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createT } from '../i18n';
 import type { SessionState } from '../session/types';
+import { buildSentence } from '../captions/segment';
+import { END_GUARD_MS } from '../player/sentence-player';
+import { createSession } from '../session/reducer';
 import { DictationPanel, type DictationPanelProps } from './DictationPanel';
 import { EXAMPLE, FakeClock, fakeLookupService, manySentences, sessionOf } from './test-utils';
 
@@ -393,6 +396,24 @@ describe('DictationPanel', () => {
     fireEvent.click(screen.getByRole('tab', { name: t('tabTranscript') }));
     expect(screen.getByText(t('tracksChanged'))).toBeTruthy();
     expect(screen.getByText(t('saveFailed'))).toBeTruthy();
+  });
+});
+
+describe('DictationPanel play bar', () => {
+  const words = (startMs: number, ...texts: string[]) =>
+    texts.map((text, i) => ({ text, startMs: startMs + i * 400, endMs: startMs + (i + 1) * 400, cueStart: i === 0, precise: false }));
+
+  it('ends the bar where the sentence stops playing when the next sentence follows back to back', () => {
+    // Back-to-back captions: "Hi Phil." 1000–1800, "Hi Becca." 1800–2600.
+    const state = createSession([buildSentence(words(1000, 'Hi', 'Phil.')), buildSentence(words(1800, 'Hi', 'Becca.'))], 'manual');
+    const { container } = renderPanel({ state });
+    expect(container.querySelector<HTMLInputElement>('.dp-seek')!.max).toBe(String(1800 - END_GUARD_MS - 1000));
+  });
+
+  it('ends the bar at the sentence end when a pause follows it', () => {
+    const state = createSession([buildSentence(words(1000, 'Hi', 'Phil.')), buildSentence(words(5000, 'Hi', 'Becca.'))], 'manual');
+    const { container } = renderPanel({ state });
+    expect(container.querySelector<HTMLInputElement>('.dp-seek')!.max).toBe('800');
   });
 });
 

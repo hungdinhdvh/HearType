@@ -10,7 +10,7 @@ import { lookupWord } from '../lookup/dictionary';
 import { shareLookups, type LookupService } from '../lookup/service';
 import { createSpeechPort, type SpeechPort } from '../lookup/speech';
 import { createTranslatorPort, type TranslatorPort } from '../lookup/translator';
-import { SentencePlayer } from '../player/sentence-player';
+import { rangeAmong, SentencePlayer, type PlayRange } from '../player/sentence-player';
 import { waitWhileAd, type PlayerPort } from '../player/video-port';
 import { installHotkeys, type HotkeyCommand } from '../session/hotkeys';
 import { reconcileProgress } from '../session/reconcile';
@@ -42,6 +42,9 @@ export interface DictationAppDeps {
 /** How long to wait for the watch page and the player to be ready (autostart opens a fresh tab). */
 const READY_TIMEOUT_MS = 10000;
 const PLAYER_POLL_MS = 250;
+
+/** The current sentence, bounded by its neighbours so its lead-in and tail never play them. */
+const currentRange = (s: SessionState): PlayRange => rangeAmong(s.sentences, currentSentence(s));
 
 /** One practice run on one video, from "Dictation" to exit or navigation. */
 interface Practice {
@@ -437,23 +440,23 @@ export class DictationApp {
     p.state = state;
     this.renderPanel(p);
     for (const e of effects) {
-      if (e.type === 'play') this.player.play(e.sentence);
+      if (e.type === 'play') this.player.play(rangeAmong(state.sentences, e.sentence));
       else void this.persist(p);
     }
   }
 
   private replay(p: Practice): void {
-    if (p.state && !p.resume) this.player.play(currentSentence(p.state));
+    if (p.state && !p.resume) this.player.play(currentRange(p.state));
   }
 
   private togglePlay(p: Practice): void {
     if (!p.state || p.resume) return;
     if (!this.deps.port.isAdShowing() && !this.deps.port.isPaused()) this.player.pause();
-    else this.player.resume(currentSentence(p.state));
+    else this.player.resume(currentRange(p.state));
   }
 
   private seek(p: Practice, ms: number): void {
-    if (p.state && !p.resume) this.player.seek(currentSentence(p.state), ms);
+    if (p.state && !p.resume) this.player.seek(currentRange(p.state), ms);
   }
 
   private onCommand(p: Practice, c: HotkeyCommand): void {
@@ -479,7 +482,7 @@ export class DictationApp {
 
   /** Paused at the start of the current sentence (after any ad): the learner starts playback (spec 5.1 step 5). */
   private cueCurrentSentence(p: Practice): void {
-    if (p.state) this.player.cue(currentSentence(p.state));
+    if (p.state) this.player.cue(currentRange(p.state));
   }
 
   private async persist(p: Practice): Promise<void> {

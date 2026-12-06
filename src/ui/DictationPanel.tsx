@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { TrackKind } from '../captions/types';
 import type { T } from '../i18n';
 import type { LookupService } from '../lookup/service';
+import { audibleEnd, rangeAmong } from '../player/sentence-player';
 import { hasVietnameseDiacritics } from '../scoring/ime';
 import { canAdvance as canAdvanceNow, canHint, currentSentence } from '../session/reducer';
 import { computeStats } from '../session/stats';
@@ -322,7 +323,8 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
         )}
       </div>
       <SentenceBar
-        range={{ startMs: sentence.startMs, endMs: sentence.endMs }}
+        // Ends where playback stops: short of the sentence end when the next sentence follows back to back.
+        range={{ startMs: sentence.startMs, endMs: audibleEnd(rangeAmong(state.sentences, sentence)) }}
         clock={p.clock}
         rate={p.rate}
         t={t}

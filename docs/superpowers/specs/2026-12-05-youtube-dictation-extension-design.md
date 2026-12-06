@@ -303,6 +303,12 @@ Bản phác thảo đã duyệt nằm trong `.superpowers/brainstorm/*/content/l
 
 - **Phát một câu:** tua đến `startMs` rồi phát. Dừng tại `endMs + 200ms` **[Đã duyệt]**. Thời điểm dừng phải chính xác đến khoảng 50ms. `timeupdate` không đủ chính xác (khoảng 250ms một lần), nên dùng `requestAnimationFrame` hoặc hẹn giờ theo tốc độ phát.
 - **[Claude quyết định]** Bắt đầu sớm hơn `startMs` 100ms, vì mốc thời gian của phụ đề tự động hay bị trễ.
+- **[Sửa 2026-12-06]** Hai phần đệm (sớm 100ms, dừng muộn 200ms) không bao giờ đi vào câu bên cạnh. Lý do: phụ đề thủ công và phụ đề tự động theo dòng thường liền mạch (cue này kết thúc đúng lúc cue sau bắt đầu). Khi đó phần đệm cố định luôn phát 100ms đuôi câu trước và 200ms đầu câu sau. Đo trên các fixture phụ đề thật, video BBC `f2FlKi3GNvQ` bị ở 30/32 câu.
+  - **Bắt đầu:** không sớm hơn `endMs` của câu trước, và không muộn hơn `startMs` của câu đang phát.
+  - **Dừng:** khi có câu sau thì dừng ở `min(endMs + 200ms, startMs câu sau − END_GUARD_MS)` với `END_GUARD_MS = 150ms`, và không sớm hơn `endMs − 150ms`. Nút ▶ bấm sau điểm dừng thì phát lại câu từ đầu.
+  - **Vì sao phải dừng trước câu sau, không phải đúng mốc:** đo trên Chrome thật, với video `f2FlKi3GNvQ` câu 1, dừng đúng mốc 840ms (thực tế 853ms) vẫn để lọt "Hi Be…". Có ba nguyên nhân: giọng câu sau bắt đầu sớm hơn mốc phụ đề khoảng 20–40ms, lệnh dừng trễ 1 khung hình, và loa máy còn phát nốt phần đã đệm (độ trễ đầu ra khoảng 22ms; Bluetooth còn lớn hơn).
+  - **Kiểm chứng:** trên các fixture, mọi điểm dừng cách câu sau ít nhất 135ms. Với phụ đề có mốc từng chữ, chữ cuối của câu vẫn còn ít nhất 200ms để phát.
+  - **Giới hạn còn lại:** khi hai câu nằm chung một cue, điểm cắt giữa hai câu chỉ là ước lượng theo số ký tự.
 - **Tốc độ:** 0.5×, 0.75×, 1×, dùng `player.setPlaybackRate`. Tốc độ đang chọn được lưu làm thiết lập chung.
 - Nếu người học tự bấm phát hoặc tua bằng nút của YouTube, extension **không** tự dừng video và không giành quyền điều khiển. Chỉ những lần phát do extension khởi động mới tự dừng cuối câu.
 - **Quảng cáo:** khi trình phát đang chạy quảng cáo (`#movie_player.ad-showing`), tạm dừng mọi logic phát câu. Hết quảng cáo thì tiếp tục câu đang dở.
