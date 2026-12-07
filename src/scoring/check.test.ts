@@ -39,4 +39,13 @@ describe('checkAnswer', () => {
     const r = checkAnswer(['the', 'big', 'red', 'dog', 'ran'], 'the red dog ran', []);
     expect(r.statuses).toEqual(['correct', 'wrong', 'correct', 'correct', 'correct']);
   });
+  it('keeps a right word right after extra words, even when a word after it is missing', () => {
+    const r = checkAnswer(['being', 'ghosted.'], 'so much being', []);
+    expect(r.statuses).toEqual(['correct', 'wrong']);
+  });
+  it('still credits the next word when ignored words are typed anyway (f2FlKi3GNvQ #32)', () => {
+    const ref = ['Listener', 'Steph', 'shared', 'her', 'experience', 'of', 'being', 'ghosted.'];
+    const r = checkAnswer(ref, 'Listener Steph shared her experience of being', [4, 5]);
+    expect(r.statuses).toEqual(['correct', 'correct', 'correct', 'correct', 'ignored', 'ignored', 'correct', 'wrong']);
+  });
 });

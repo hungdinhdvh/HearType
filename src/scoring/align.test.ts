@@ -24,6 +24,14 @@ describe('alignWords', () => {
       { type: 'match', ref: 2, hyp: 2 },
     ]);
   });
+  it('keeps a match over substitutions that cost the same edits', () => {
+    expect(alignWords(['being', 'ghosted'], ['experience', 'of', 'being'])).toEqual([
+      { type: 'ins', hyp: 0 },
+      { type: 'ins', hyp: 1 },
+      { type: 'match', ref: 0, hyp: 2 },
+      { type: 'del', ref: 1 },
+    ]);
+  });
   it('handles empty sides', () => {
     expect(alignWords(['a'], [])).toEqual([{ type: 'del', ref: 0 }]);
     expect(alignWords([], ['a'])).toEqual([{ type: 'ins', hyp: 0 }]);

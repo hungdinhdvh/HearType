@@ -3,7 +3,13 @@ export type AlignOp =
   | { type: 'del'; ref: number }
   | { type: 'ins'; hyp: number };
 
-/** Word-level Levenshtein alignment. On ties the backtrace prefers match > sub > del > ins. */
+/**
+ * A substitution costs as much as a deletion plus an insertion, so the cheapest alignment keeps the most
+ * words matched (word-level LCS, spec 5.4): extra words typed before a right word never cost it its match.
+ */
+const SUB_COST = 2;
+
+/** Word-level edit alignment. On ties the backtrace prefers match > sub > del > ins. */
 export function alignWords(ref: string[], hyp: string[]): AlignOp[] {
   const n = ref.length;
   const m = hyp.length;
@@ -13,7 +19,7 @@ export function alignWords(ref: string[], hyp: string[]): AlignOp[] {
   for (let j = 0; j <= m; j++) d[j] = j;
   for (let i = 1; i <= n; i++) {
     for (let j = 1; j <= m; j++) {
-      const diag = d[(i - 1) * w + j - 1]! + (ref[i - 1] === hyp[j - 1] ? 0 : 1);
+      const diag = d[(i - 1) * w + j - 1]! + (ref[i - 1] === hyp[j - 1] ? 0 : SUB_COST);
       d[i * w + j] = Math.min(diag, d[(i - 1) * w + j]! + 1, d[i * w + j - 1]! + 1);
     }
   }
@@ -30,7 +36,7 @@ export function alignWords(ref: string[], hyp: string[]): AlignOp[] {
         i--, j--;
         continue;
       }
-      if (cur === diag + 1) {
+      if (cur === diag + SUB_COST) {
         ops.push({ type: 'sub', ref: i - 1, hyp: j - 1 });
         i--, j--;
         continue;
