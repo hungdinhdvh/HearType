@@ -37,6 +37,7 @@ export type SessionAction =
   | { type: 'prev' }
   | { type: 'goto'; index: number }
   | { type: 'ignoreWord'; wordIdx: number }
+  | { type: 'unignoreWord'; wordIdx: number }
   | { type: 'merge' }
   | { type: 'split'; atWordIdx: number };
 

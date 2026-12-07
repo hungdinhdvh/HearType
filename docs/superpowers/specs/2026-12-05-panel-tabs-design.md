@@ -67,8 +67,8 @@ Người dùng yêu cầu: gõ rồi bấm Enter thì từ gần nhất (từ sa
 
 - Mỗi lần kiểm tra mà còn từ sai, **từ sai đầu tiên hiện đầy đủ**, màu đỏ. Các từ sai sau nó vẫn là `***`.
 - Người học gõ lại từ đó rồi Enter, thì từ sai tiếp theo hiện ra. Cứ thế cho đến hết câu.
-- Nếu bấm Enter lại mà không sửa gì, từ sai đầu tiên vẫn là từ đó, nên không có thêm từ nào hiện ra.
-- Từ đã hiện vẫn bấm được để "Bỏ qua từ này".
+- Nếu bấm Enter lại mà không sửa gì, từ sai đầu tiên vẫn là từ đó, nên không có thêm từ nào hiện ra. *(Sửa đổi 2026-12-07: mỗi lần chấm, dòng kết quả nháy nhẹ và hiện "Còn N từ chưa đúng". Xem [2026-12-07-enter-check-feedback-design.md](2026-12-07-enter-check-feedback-design.md).)*
+- Từ đã hiện vẫn bấm được để "Bỏ qua từ này". *(Sửa đổi 2026-12-07: khi câu chưa xong, bấm lại vào từ đang bỏ qua để huỷ. Từ bỏ qua mà người học gõ đúng thì hiện xanh, nhưng không tính điểm.)*
 - **Độ chính xác không đổi cách tính:** lần kiểm tra đầu tiên được ghi theo phần người học gõ, trước khi có từ nào hiện ra.
 - **Trạng thái:** gõ đúng hết thì câu tính là "đã xong", dù có những từ đã được hiện trong quá trình làm. Chỉ nút "Đáp án" mới đánh dấu "đã xem đáp án".
 

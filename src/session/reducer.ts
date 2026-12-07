@@ -18,14 +18,25 @@ export function currentSentence(s: SessionState): Sentence {
   return s.sentences[s.index]!;
 }
 
+/** The words as scoring compares them: spacing, case and punctuation do not count. */
+const scoredWords = (input: string) =>
+  canonicalize(input.trim().split(/\s+/))
+    .map((c) => c.value)
+    .join(' ');
+
 /** Nothing to score: empty, spaces or punctuation only (Review Focus #1). */
 function isBlank(input: string): boolean {
-  return canonicalize(input.trim().split(/\s+/)).length === 0;
+  return scoredWords(input) === '';
 }
 
-/** Enter moves on: the checked input is all correct and unchanged, or the answer is shown and the box is blank. */
+/**
+ * Enter moves on when the box's words were already checked and came out all correct, or once the answer is
+ * shown: with a blank box, or with words already checked (the second Enter; 2026-12-07 amendment).
+ */
 export function canAdvance(s: SessionState): boolean {
-  return (s.lastCheck?.allCorrect === true && s.checkedInput === s.input) || (s.answerShown && isBlank(s.input));
+  const unchanged = s.checkedInput !== null && scoredWords(s.checkedInput) === scoredWords(s.input);
+  const checked = s.lastCheck !== null && unchanged;
+  return (checked && s.lastCheck?.allCorrect === true) || (s.answerShown && (isBlank(s.input) || checked));
 }
 
 /** Moves to sentence `index` and resets the per-sentence UI state. */
@@ -125,8 +136,10 @@ export function reduce(s: SessionState, a: SessionAction): Result {
       return unchanged({ ...s, input: a.value });
 
     case 'enter': {
-      if (canAdvance(s)) return isLast ? unchanged(s) : moveTo(s, s.index + 1);
-      if (isBlank(s.input)) return unchanged(s);
+      if (canAdvance(s) && !isLast) return moveTo(s, s.index + 1);
+      // On the last sentence there is nowhere to go: words not yet all right are checked again, so Enter
+      // still answers (the result pulses) instead of doing nothing.
+      if (isBlank(s.input) || (canAdvance(s) && s.lastCheck?.allCorrect === true)) return unchanged(s);
       return check(s);
     }
 
@@ -165,6 +178,17 @@ export function reduce(s: SessionState, a: SessionAction): Result {
       let next: SentenceProgress = { ...base, ignoredWordIdx };
       if (result.allCorrect && next.status !== 'revealed') next = { ...next, status: 'done' };
       return { state: { ...withProgress(s, sentence.id, next), lastCheck: result }, effects: [PERSIST] };
+    }
+
+    case 'unignoreWord': {
+      // Undoes a skip while the sentence is unfinished; the last checked text is scored again, as ignoreWord does.
+      const skipped = p?.ignoredWordIdx ?? [];
+      if (isRevealedOrRight(s) || s.checkedInput === null || !p || !skipped.includes(a.wordIdx)) return unchanged(s);
+      const rest = skipped.filter((i) => i !== a.wordIdx);
+      const { ignoredWordIdx: _dropped, ...base } = p;
+      const next: SentenceProgress = rest.length > 0 ? { ...base, ignoredWordIdx: rest } : base;
+      const lastCheck = checkAnswer(tokensOf(sentence), s.checkedInput, rest);
+      return { state: { ...withProgress(s, sentence.id, next), lastCheck }, effects: [PERSIST] };
     }
 
     case 'merge': {

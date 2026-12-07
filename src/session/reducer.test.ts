@@ -63,6 +63,10 @@ describe('enter', () => {
     const { state } = run(fresh(), type('I want home'), ENTER, type('I went home today'), ENTER);
     expect(state.progress[A]).toEqual({ status: 'done', firstCheckCorrect: 2, firstCheckTotal: 4 });
   });
+  it('moves on when only spacing, case or punctuation changed after a correct check', () => {
+    const { state } = run(fresh(), type('I went home today'), ENTER, type('i went  home today. '), ENTER);
+    expect(state.index).toBe(1);
+  });
   it('re-checks instead of moving on when the input changed after a correct check', () => {
     const { state } = run(fresh(), type('I went home today'), ENTER, type('I went home today now'), ENTER);
     expect(state.index).toBe(0);
@@ -87,6 +91,19 @@ describe('enter', () => {
     expect(state.index).toBe(1);
     expect(canAdvance(run(fresh(), { type: 'reveal' }, type(' . ')).state)).toBe(true);
   });
+  it('moves on from a revealed sentence on the second Enter when the text is unchanged', () => {
+    const once = run(fresh(), type('I want home'), { type: 'reveal' }, ENTER).state;
+    expect(once.index).toBe(0);
+    expect(reduce(once, ENTER).state.index).toBe(1);
+  });
+  it('moves on at the first Enter after reveal when that text was checked just before', () => {
+    expect(run(fresh(), type('I want home'), ENTER, { type: 'reveal' }, ENTER).state.index).toBe(1);
+  });
+  it('checks again instead of moving on when the text changed after reveal', () => {
+    const { state } = run(fresh(), type('I want home'), { type: 'reveal' }, ENTER, type('I went home'), ENTER);
+    expect(state.index).toBe(0);
+    expect(state.checkedInput).toBe('I went home');
+  });
   it('moves on from a revealed sentence with an empty box, keeping it revealed', () => {
     const { state, effects } = run(fresh(), { type: 'reveal' }, ENTER);
     expect(state.index).toBe(1);
@@ -98,6 +115,13 @@ describe('enter', () => {
     const r = reduce(s, ENTER);
     expect(r.state.index).toBe(3);
     expect(r.effects).toEqual([]);
+  });
+  it('re-checks on the last sentence after the answer was revealed, so Enter is never silent', () => {
+    const s = run(fresh(), { type: 'goto', index: 3 }, type('the and'), ENTER, { type: 'reveal' }).state;
+    const r = reduce(s, ENTER);
+    expect(r.state.index).toBe(3);
+    expect(r.state.lastCheck).not.toBe(s.lastCheck);
+    expect(r.state.lastCheck).toEqual(s.lastCheck);
   });
   it('does not record a first check after the answer was revealed', () => {
     const { state } = run(fresh(), { type: 'reveal' }, type('I went home today'), ENTER);
@@ -243,6 +267,28 @@ describe('ignoreWord', () => {
   it('only applies to a word marked wrong', () => {
     const s = run(fresh(), type('I want home'), ENTER).state;
     expect(reduce(s, { type: 'ignoreWord', wordIdx: 0 }).state).toBe(s);
+  });
+});
+
+describe('unignoreWord', () => {
+  it('puts a skipped word back into scoring and saves', () => {
+    const skipped = run(fresh(), type('I want home'), ENTER, { type: 'ignoreWord', wordIdx: 1 }).state;
+    const { state, effects } = reduce(skipped, { type: 'unignoreWord', wordIdx: 1 });
+    expect(state.progress[A]?.ignoredWordIdx ?? []).toEqual([]);
+    expect(state.lastCheck?.statuses[1]).toBe('wrong');
+    expect(effects).toEqual([{ type: 'persist' }]);
+  });
+  it('rescores the last checked text, not the box', () => {
+    const skipped = run(fresh(), type('I want home'), ENTER, { type: 'ignoreWord', wordIdx: 1 }, type('I went home today')).state;
+    const { state } = reduce(skipped, { type: 'unignoreWord', wordIdx: 1 });
+    expect(state.lastCheck?.statuses[1]).toBe('wrong');
+    expect(state.input).toBe('I went home today');
+  });
+  it('does nothing for a word not skipped, or once the sentence is finished', () => {
+    const s = run(fresh(), type('I want home'), ENTER).state;
+    expect(reduce(s, { type: 'unignoreWord', wordIdx: 1 }).state).toBe(s);
+    const done = run(fresh(), { type: 'goto', index: 1 }, type('it my life'), ENTER, { type: 'ignoreWord', wordIdx: 1 }).state;
+    expect(reduce(done, { type: 'unignoreWord', wordIdx: 1 }).state).toBe(done);
   });
 });
 

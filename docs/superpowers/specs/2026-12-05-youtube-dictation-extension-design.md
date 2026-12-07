@@ -142,7 +142,7 @@ Chỉ có một cách hợp lý: **chạy hoàn toàn trong extension, không se
    4. Người học nghe lại, sửa và kiểm tra lại.
    5. Khi đúng hết: cả câu hiện màu xanh, bấm `Enter` lần nữa để sang câu sau, câu sau **tự phát**.
 5. **[Claude quyết định]** Khi mới mở khung, video ở trạng thái dừng tại đầu câu hiện tại, chưa tự phát. Lý do: người học cần đặt tay lên bàn phím trước.
-6. **[Claude quyết định]** Sau khi bấm "Xem đáp án", người học vẫn gõ lại câu để tập được. Bấm `Enter` khi ô gõ trống hoặc khi đã gõ đúng hết thì sang câu sau.
+6. **[Claude quyết định]** Sau khi bấm "Xem đáp án", người học vẫn gõ lại câu để tập được. Bấm `Enter` khi ô gõ trống hoặc khi đã gõ đúng hết thì sang câu sau. *(Sửa đổi 2026-12-07: chữ trong ô đã được chấm mà chưa sửa thêm thì `Enter` lần hai cũng sang câu sau. Xem [2026-12-07-enter-check-feedback-design.md](2026-12-07-enter-check-feedback-design.md).)*
 7. **[Claude quyết định]** Chế độ toàn màn hình không hỗ trợ luyện ở bản đầu. Khi vào toàn màn hình trong lúc luyện, khung học bị ẩn và video dừng ở cuối câu như bình thường. Thoát toàn màn hình thì khung hiện lại.
 8. Bấm "Thoát" hoặc tắt "Luyện chép" thì:
    - đóng khung học;
@@ -243,7 +243,7 @@ Kết quả là danh sách câu. Mỗi câu gồm:
 
 **So khớp:**
 
-- Ghép phần người học gõ với lời gốc theo từng từ bằng thuật toán căn chỉnh chuỗi (Levenshtein hoặc LCS ở mức từ). Nhờ vậy thiếu hoặc thừa một từ không làm tất cả các từ phía sau bị chấm sai.
+- Ghép phần người học gõ với lời gốc theo từng từ bằng thuật toán căn chỉnh chuỗi (Levenshtein hoặc LCS ở mức từ). Nhờ vậy thiếu hoặc thừa một từ không làm tất cả các từ phía sau bị chấm sai. *(Sửa đổi 2026-12-07: dùng LCS, tức thay thế tốn bằng xoá cộng chèn. Levenshtein thường có lúc ưu tiên phép thay thế và làm từ đúng bị chấm sai. Xem [2026-12-07-enter-check-feedback-design.md](2026-12-07-enter-check-feedback-design.md).)*
 - Mỗi từ gốc khớp đúng thì hiện chữ gốc (giữ hoa/thường và dấu câu của bản gốc). Từ sai hoặc thiếu hiện `*` × số chữ cái.
 - Từ người học gõ thừa thì không hiện trong dòng kết quả.
 

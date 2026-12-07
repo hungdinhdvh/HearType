@@ -9,8 +9,51 @@ export type AlignOp =
  */
 const SUB_COST = 2;
 
-/** Word-level edit alignment. On ties the backtrace prefers match > sub > del > ins. */
+/**
+ * Word-level edit alignment keeping the most words matched. A repeated word can be matched to more than one
+ * copy at the same cost: of the two extreme choices (latest copies, earliest copies) the one whose matches
+ * run together wins, so "I want to" credits the first "to" of "I want to go to the store" and "to the store"
+ * the second. On a tie, typing that starts at the sentence start keeps the earliest copies, typing that only
+ * reaches the sentence end ("it" in "I know it looks like it") takes the latest, and otherwise the earliest win.
+ */
 export function alignWords(ref: string[], hyp: string[]): AlignOp[] {
+  const late = alignFromEnd(ref, hyp);
+  const early = mirror(alignFromEnd([...ref].reverse(), [...hyp].reverse()), ref.length, hyp.length);
+  const diff = breaks(late) - breaks(early);
+  if (diff !== 0) return diff < 0 ? late : early;
+  const matches = (ops: AlignOp[]) => ops.filter((op): op is Extract<AlignOp, { hyp: number; ref: number }> => op.type === 'match');
+  const first = matches(early)[0];
+  const last = matches(late).at(-1);
+  const startsAtStart = first?.ref === 0 && first.hyp === 0;
+  const endsAtEnd = last?.ref === ref.length - 1 && last.hyp === hyp.length - 1;
+  return !startsAtStart && endsAtEnd ? late : early;
+}
+
+/** Places where two matches in a row are not neighbours on both sides. */
+function breaks(ops: AlignOp[]): number {
+  let count = 0;
+  let prev: { ref: number; hyp: number } | null = null;
+  for (const op of ops) {
+    if (op.type !== 'match') continue;
+    if (prev && (op.ref - prev.ref !== 1 || op.hyp - prev.hyp !== 1)) count++;
+    prev = op;
+  }
+  return count;
+}
+
+/** Maps an alignment of the reversed sequences back onto the originals. */
+function mirror(ops: AlignOp[], n: number, m: number): AlignOp[] {
+  return ops
+    .map((op): AlignOp => {
+      if (op.type === 'del') return { type: 'del', ref: n - 1 - op.ref };
+      if (op.type === 'ins') return { type: 'ins', hyp: m - 1 - op.hyp };
+      return { type: op.type, ref: n - 1 - op.ref, hyp: m - 1 - op.hyp };
+    })
+    .reverse();
+}
+
+/** The DP and its backtrace from the end; on ties the backtrace prefers match > sub > del > ins. */
+function alignFromEnd(ref: string[], hyp: string[]): AlignOp[] {
   const n = ref.length;
   const m = hyp.length;
   const w = m + 1;

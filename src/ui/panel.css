@@ -703,6 +703,45 @@ button.dp-word-bad:hover {
   background: var(--dp-surface);
 }
 
+button.dp-word-ignored {
+  border: 0;
+  padding: 0 2px;
+  border-radius: 4px;
+  background: transparent;
+  font: inherit;
+  color: var(--dp-text-2);
+  cursor: pointer;
+}
+
+button.dp-word-ignored:hover {
+  background: var(--dp-surface);
+}
+
+/* The check status line stays mounted (a live region); with nothing to say it takes no room. */
+.dp-check-status:empty {
+  margin: 0;
+}
+
+/* Replayed on every check, so a re-check with the same result still shows that Enter was taken. */
+.dp-result-wrap.dp-pulse {
+  animation: dp-pulse 400ms ease-out;
+}
+
+@keyframes dp-pulse {
+  from {
+    background: var(--dp-accent-soft);
+  }
+  to {
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dp-result-wrap.dp-pulse {
+    animation: none;
+  }
+}
+
 button.dp-word-lookup {
   border: 0;
   padding: 0;

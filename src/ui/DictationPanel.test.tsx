@@ -5,7 +5,7 @@ import { createT } from '../i18n';
 import type { SessionState } from '../session/types';
 import { buildSentence } from '../captions/segment';
 import { END_GUARD_MS } from '../player/sentence-player';
-import { createSession } from '../session/reducer';
+import { createSession, reduce } from '../session/reducer';
 import { DictationPanel, type DictationPanelProps } from './DictationPanel';
 import { EXAMPLE, FakeClock, fakeLookupService, manySentences, sessionOf } from './test-utils';
 
@@ -146,6 +146,67 @@ describe('DictationPanel', () => {
     expect(props.dispatch).toHaveBeenCalledWith({ type: 'ignoreWord', wordIdx: 9 });
   });
 
+  it('counts the words still wrong after a check, with the skip tip, in a live region', () => {
+    renderPanel({ state: checked() });
+    const status = screen.getByTestId('check-status');
+    expect(status.textContent).toBe('Còn 2 từ chưa đúng · Bấm vào từ bị che để bỏ qua từ này');
+    expect(status.getAttribute('aria-live')).toBe('polite');
+  });
+
+  it('only counts once the answer is shown, and says nothing before a check (the live region is already there)', () => {
+    const { unmount } = renderPanel({
+      state: sessionOf([EXAMPLE, 'b c d.'], { type: 'input', value: 'so today' }, { type: 'enter' }, { type: 'reveal' }),
+    });
+    expect(screen.getByTestId('check-status').textContent).toMatch(/^Còn \d+ từ chưa đúng$/);
+    unmount();
+    renderPanel({ state: sessionOf([EXAMPLE]) });
+    expect(screen.getByTestId('check-status').textContent).toBe('');
+  });
+
+  it('announces an identical re-check again: the same live region gets its text replaced', () => {
+    const first = checked();
+    const { rerender, props } = renderPanel({ state: first });
+    const status = screen.getByTestId('check-status');
+    const before = status.firstElementChild;
+    rerender(<DictationPanel {...props} state={reduce(first, { type: 'enter' }).state} />);
+    expect(screen.getByTestId('check-status')).toBe(status);
+    expect(status.firstElementChild).not.toBe(before);
+    expect(status.textContent).toBe('Còn 2 từ chưa đúng · Bấm vào từ bị che để bỏ qua từ này');
+  });
+
+  it('uses the singular in English', () => {
+    renderPanel({ t: createT('en'), state: sessionOf(['One two three.'], { type: 'input', value: 'one two' }, { type: 'enter' }) });
+    expect(screen.getByTestId('check-status').textContent).toBe('One word still wrong · Click a hidden word to skip it');
+  });
+
+  it('pulses the result area on every new check, even an identical one, but not on mount', () => {
+    const first = checked();
+    const { container, rerender, props } = renderPanel({ state: first });
+    const wrap = container.querySelector('.dp-result-wrap')!;
+    expect(wrap.classList.contains('dp-pulse')).toBe(false);
+    rerender(<DictationPanel {...props} state={reduce(first, { type: 'enter' }).state} />);
+    expect(wrap.classList.contains('dp-pulse')).toBe(true);
+  });
+
+  it('turns the pulse off for reduced motion', () => {
+    expect(panelCss).toMatch(/prefers-reduced-motion:\s*reduce\)[^}]*\{[^}]*\.dp-pulse[^}]*animation:\s*none/s);
+  });
+
+  it('un-skips a skipped word with a click while the sentence is unfinished', () => {
+    const { props } = renderPanel({
+      state: sessionOf(
+        [EXAMPLE, 'b c d.'],
+        { type: 'input', value: 'so today i want to talk to you about some thing that change my life' },
+        { type: 'enter' },
+        { type: 'ignoreWord', wordIdx: 9 },
+      ),
+    });
+    const skipped = screen.getByTitle('Bấm để chấm lại từ này');
+    expect(skipped.textContent).toBe('something');
+    fireEvent.click(skipped);
+    expect(props.dispatch).toHaveBeenCalledWith({ type: 'unignoreWord', wordIdx: 9 });
+  });
+
   it('shows a fully revealed word with its punctuation', () => {
     renderPanel({
       state: sessionOf(
@@ -257,6 +318,47 @@ describe('DictationPanel', () => {
     const option = screen.getByText('0.6x');
     option.focus();
     fireEvent.click(option);
+    expect(document.activeElement).toBe(box);
+  });
+
+  it('puts focus back in the answer box after a click on plain text, so Enter and typing never fall through to YouTube', () => {
+    const { container } = renderPanel({ state: checked() });
+    const box = screen.getByPlaceholderText(t('inputPlaceholder'));
+    for (const plain of [container.querySelector('.dp-help')!, screen.getByTestId('result-line')]) {
+      (document.activeElement as HTMLElement | null)?.blur();
+      fireEvent.click(plain);
+      expect(document.activeElement).toBe(box);
+    }
+  });
+
+  it('leaves focus where it is after a click that selected text, or a click in the sentence-number box', () => {
+    const { container } = renderPanel({ state: checked() });
+    const box = screen.getByPlaceholderText(t('inputPlaceholder'));
+    const help = container.querySelector('.dp-help')!;
+    (document.activeElement as HTMLElement | null)?.blur();
+    const range = document.createRange();
+    range.selectNodeContents(help);
+    document.getSelection()!.addRange(range);
+    fireEvent.click(help);
+    expect(document.activeElement).not.toBe(box);
+    document.getSelection()!.removeAllRanges();
+
+    const jump = screen.getByLabelText(t('jumpToSentence'));
+    jump.focus();
+    fireEvent.click(jump);
+    expect(document.activeElement).toBe(jump);
+  });
+
+  it('puts focus back in the answer box after a button click, even while some text is still selected', () => {
+    const { container } = renderPanel({ state: checked() });
+    const box = screen.getByPlaceholderText(t('inputPlaceholder'));
+    const range = document.createRange();
+    range.selectNodeContents(container.querySelector('.dp-help')!);
+    document.getSelection()!.addRange(range);
+    const playBtn = screen.getByLabelText(t('play'));
+    playBtn.focus();
+    fireEvent.click(playBtn);
+    document.getSelection()!.removeAllRanges();
     expect(document.activeElement).toBe(box);
   });
 

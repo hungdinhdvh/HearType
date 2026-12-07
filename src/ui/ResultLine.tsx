@@ -12,6 +12,9 @@ export interface ResultLineProps {
   done?: boolean;
   hints: Record<number, number>;
   onIgnore(idx: number): void;
+  /** When set (the sentence is unfinished), a skipped word is a button that puts it back into scoring. */
+  onUnignore?: (idx: number) => void;
+  unignoreTitle?: string;
   /** When set (answer shown), gaps between words are clickable and split before word `atWordIdx`. */
   onSplit?: (atWordIdx: number) => void;
   ignoreTitle?: string;
@@ -67,7 +70,14 @@ export function ResultLine(p: ResultLineProps) {
       return full(kind, token, i);
     }
     if (status === 'correct' || (status === undefined && letterCount(token) === 0)) return full('ok', token, i);
-    if (status === 'ignored') return full('ignored', token, i);
+    if (status === 'ignored') {
+      if (p.onLookup || !p.onUnignore) return full('ignored', token, i);
+      return (
+        <button type="button" class="dp-word dp-word-ignored" title={p.unignoreTitle} onClick={() => p.onUnignore?.(i)}>
+          {token}
+        </button>
+      );
+    }
     const shown = p.hints[i] ?? 0;
     const masked = shown >= letterCount(token) ? token : maskToken(token, shown);
     if (status === 'wrong') {

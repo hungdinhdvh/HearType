@@ -124,6 +124,29 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
     if (state && !p.resume && tab === 'dictation') input.current?.focus({ preventScroll: true });
   }, [index, !!p.resume, !!state, tab]);
 
+  // Every new check result, an identical one included, replays a short pulse so Enter never looks ignored.
+  // Not on mount: a panel re-mounted by a layout change has nothing new to show.
+  const lastCheck = state?.lastCheck ?? null;
+  // Counts check results so the status line below re-mounts its text on each one: a screen reader announces
+  // an identical result again only when the live region's content is replaced, not left as it was.
+  const checkSeq = useRef<{ check: typeof lastCheck; n: number }>({ check: lastCheck, n: 0 });
+  if (checkSeq.current.check !== lastCheck) checkSeq.current = { check: lastCheck, n: checkSeq.current.n + 1 };
+  const pulseArmed = useRef(false);
+  useLayoutEffect(() => {
+    const wrap = resultWrap.current;
+    if (!pulseArmed.current) {
+      pulseArmed.current = true;
+      return;
+    }
+    if (!lastCheck || !wrap) return;
+    wrap.classList.remove('dp-pulse');
+    void wrap.offsetWidth; // restart the CSS animation
+    wrap.classList.add('dp-pulse');
+    const done = () => wrap.classList.remove('dp-pulse');
+    wrap.addEventListener('animationend', done, { once: true });
+    return () => wrap.removeEventListener('animationend', done);
+  }, [lastCheck]);
+
   const notices = p.notices.length > 0 && (
     <ul class="dp-notices">
       {p.notices.map((n) => (
@@ -145,10 +168,18 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
     </div>
   );
 
-  /** After any button click in the Dictation view, typing goes on in the answer box. */
+  /**
+   * After any click in the Dictation view, typing and Enter go on in the answer box: a click on plain text
+   * would otherwise leave focus on the page, where Enter does nothing and letters drive YouTube's own keys.
+   * A text field keeps its focus, and so does text the learner just selected (to copy a translation).
+   */
   const refocus = (e: MouseEvent) => {
-    if (tab !== 'dictation') return;
-    if (e.target instanceof Element && e.target.closest('button')) input.current?.focus({ preventScroll: true });
+    if (tab !== 'dictation' || !(e.target instanceof Element)) return;
+    if (e.target.closest('input, textarea, select, [contenteditable]')) return;
+    // Not `isCollapsed`: for a selection inside the panel's shadow root Chrome reports it collapsed on the host.
+    // A button click selects nothing, so a leftover selection never keeps focus on the button.
+    if (!e.target.closest('button') && e.target.ownerDocument.getSelection()?.toString().trim()) return;
+    input.current?.focus({ preventScroll: true });
   };
 
   const root = (children: JSX.Element | (JSX.Element | false | null)[]) => (
@@ -173,7 +204,8 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
   const isFirst = state.index === 0;
   const isLast = state.index === state.sentences.length - 1;
   const canAdvance = canAdvanceNow(state);
-  const hasWrong = state.lastCheck?.statuses.includes('wrong') ?? false;
+  /** Words of the last check still to get right (skipped words do not count). */
+  const wrongLeft = state.lastCheck ? state.lastCheck.totalCount - state.lastCheck.correctCount : 0;
   /** Nothing left to hint at or reveal. */
   const nothingHidden = state.answerShown || state.lastCheck?.allCorrect === true;
   /** The sentence is finished: its words can be looked up and the sentence translated. */
@@ -368,6 +400,8 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
           hints={state.hints}
           ignoreTitle={t('ignoreWordTitle')}
           onIgnore={(wordIdx) => p.dispatch({ type: 'ignoreWord', wordIdx })}
+          onUnignore={nothingHidden ? undefined : (wordIdx) => p.dispatch({ type: 'unignoreWord', wordIdx })}
+          unignoreTitle={t('unignoreWordTitle')}
           onSplit={splitMode ? (atWordIdx) => p.dispatch({ type: 'split', atWordIdx }) : undefined}
           onLookup={lookup ? (wordIdx) => setLookupOpen(lookupIdx === wordIdx ? null : { at, wordIdx }) : undefined}
           lookupIdx={lookupIdx}
@@ -380,7 +414,15 @@ export function DictationPanel(p: DictationPanelProps): JSX.Element {
         )}
       </div>
       {lookup?.lang === 'vi' && <SentenceTranslation text={sentence.text} t={t} translator={lookup.translator} />}
-      {hasWrong && !state.answerShown && <p class="dp-tip">{t('ignoreWordTip')}</p>}
+      {/* Always mounted: a live region added together with its first message is often not announced. */}
+      <p class="dp-tip dp-check-status" role="status" aria-live="polite" data-testid="check-status">
+        {wrongLeft > 0 && (
+          <span key={checkSeq.current.n}>
+            {wrongLeft === 1 ? t('wrongLeftOne') : t('wrongLeftMany', { n: wrongLeft })}
+            {!state.answerShown && ` · ${t('ignoreWordTip')}`}
+          </span>
+        )}
+      </p>
       {splitMode && <p class="dp-tip">{t('splitTip')}</p>}
       <div class="dp-actions">
         <div class="dp-row-buttons">
