@@ -97,6 +97,28 @@ Xem thêm **[CONTRIBUTING.md](./CONTRIBUTING.md)** để biết quy trình cập
 
 ---
 
+## ❓ Câu hỏi thường gặp (FAQ)
+
+### Cách luyện nghe chép chính tả tiếng Anh trên YouTube miễn phí?
+Bạn chỉ cần tải gói cài đặt **HearType** tại trang [Releases](https://github.com/hungdinhdvh/HearType/releases/latest), giải nén và nạp vào `chrome://extensions` (bật *Developer mode* → *Load unpacked*). Sau đó mở bất kỳ video YouTube nào có phụ đề tiếng Anh (TED, BBC, vlog, podcast, bài nghe IELTS/TOEIC) và bấm nút **✎ Luyện chép** dưới video để bắt đầu nghe – gõ từng câu ngay trên trang.
+
+### Video YouTube chỉ có phụ đề tự động (auto-generated captions) thì có luyện nghe chép được không?
+Hoàn toàn được. Khi video không có phụ đề do người làm, HearType tự phân tích khoảng nghỉ âm thanh và lượt lời hội thoại để ngắt phụ đề tự động thành từng câu hoàn chỉnh, vừa sức nghe – chép, đồng thời gắn nhãn *Phụ đề tự động* để bạn tiện lưu ý khi đối chiếu đáp án.
+
+### Có tiện ích nào giống DailyDictation nhưng dùng được cho mọi video YouTube tự chọn không?
+Đó chính là mục tiêu của **HearType**. Bạn vẫn có trọn vẹn trải nghiệm luyện chép chính tả quen thuộc (bấm `Ctrl` nghe lại câu, chấm đúng/sai từng từ, che `***` các từ chưa đoán ra, gợi ý từng chữ cái, tra từ kèm giọng đọc UK/US), nhưng không bị bó hẹp vào kho bài cố định — bạn tự do học trên bất kỳ kênh YouTube nào mình thích, miễn phí 100% và không quảng cáo.
+
+### HearType có cài được trên Cốc Cốc, Microsoft Edge, Brave hay Arc không?
+Có. HearType hoạt động trên mọi trình duyệt nhân Chromium (**Google Chrome, Microsoft Edge, Brave, Cốc Cốc, Arc, Opera**). Bạn chỉ cần mở trang quản lý tiện ích (`chrome://extensions` hoặc `edge://extensions`), bật chế độ nhà phát triển (*Developer mode*) và bấm **Load unpacked** để chọn thư mục đã giải nén.
+
+### Đang bật Unikey / EVKey (Telex, VNI) khi gõ tiếng Anh trên HearType có bị lỗi không?
+Không. HearType tự động phát hiện khi bạn đang gõ dấu tiếng Việt để hiện dòng nhắc tắt bộ gõ, đồng thời ngăn phím `Enter` chấm bài nhầm trong lúc bạn đang gõ dở chữ có dấu.
+
+### Lịch sử xem YouTube và dữ liệu học của tôi có bị gửi đi đâu không?
+Tuyệt đối không. HearType là phần mềm mã nguồn mở (MIT License), không có máy chủ thu thập dữ liệu, không cần đăng ký tài khoản và lưu toàn bộ tiến độ học ngay trên máy tính cá nhân của bạn.
+
+---
+
 ## 📄 Giấy phép
 
 Phát hành theo giấy phép **[MIT License](./LICENSE)**. Dữ liệu mục từ và âm thanh phát âm khi tra cứu thuộc về Wiktionary & Wikimedia Commons theo giấy phép Creative Commons tương ứng.

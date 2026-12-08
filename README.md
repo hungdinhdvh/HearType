@@ -99,6 +99,28 @@ See **[CONTRIBUTING.md](./CONTRIBUTING.md)** for caption fixture updating instru
 
 ---
 
+## ❓ Frequently Asked Questions (FAQ)
+
+### How to practice English dictation with any YouTube video?
+Install **HearType**, open any YouTube video that has English captions (TED Talks, BBC Learning English, podcasts, vlogs, or IELTS/TOEIC listening videos), and click **✎ Dictation** right below the player. HearType automatically splits captions into individual sentences, replays the current sentence whenever you tap `Ctrl` (or `Alt + R` / `⌥ + R`), and grades your typing word by word.
+
+### Does HearType work with YouTube auto-generated subtitles (auto-captions)?
+Yes. When a video only provides auto-generated English captions (ASR), HearType reconstructs natural sentence boundaries using speech timing, pauses, and speaker turns, and labels the session with an *Auto-generated captions* indicator so you know minor ASR transcription differences may occur.
+
+### Is there a free open-source alternative to DailyDictation for custom YouTube videos?
+Yes. HearType brings the classic sentence-by-sentence dictation workflow — word-level grading, masked upcoming words (`***`), 1-letter hints, instant replay hotkeys, and dictionary lookup — directly onto **any YouTube video you choose**, 100% free, ad-free, and open-source.
+
+### Can I use HearType on Brave, Microsoft Edge, or Arc Browser?
+Yes. HearType is built on standard Chromium Manifest V3 and works on **Google Chrome, Brave, Microsoft Edge, Arc, Vivaldi, and Opera** via `chrome://extensions` (or `edge://extensions` / `brave://extensions`) → **Load unpacked**. *(Note: on-device sentence translation uses Chrome's built-in Translator API where supported).*
+
+### How do I look up English vocabulary, IPA, and UK/US pronunciation while practicing?
+Once you finish typing a sentence (or press `Alt + S` / `⌥ + S` to show the answer), every word becomes clickable. Click any word to open an inline Wiktionary dictionary popup with definitions, parts of speech, idioms, root-word lookup (e.g., *walked → walk*), IPA transcriptions, and real human **UK & US pronunciation audio**.
+
+### Is my YouTube watch history or typing data sent to any server?
+No. HearType has no backend server, no analytics, and no user accounts. All sentence progress, accuracy statistics, and cached dictionary lookups stay strictly inside your browser via `chrome.storage.local`.
+
+---
+
 ## 📄 License
 
 Released under the **[MIT License](./LICENSE)**. Dictionary definitions and pronunciation audio accessed through the word lookup popup come from Wiktionary & Wikimedia Commons under their respective Creative Commons licenses.
