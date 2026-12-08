@@ -2,5 +2,7 @@ node_modules/
 .output/
 .wxt/
 .superpowers/
+docs/superpowers/
 *.log
 test-results/
+.DS_Store

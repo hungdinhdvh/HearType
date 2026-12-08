@@ -2,6 +2,26 @@
   "name": "heartype",
   "private": true,
   "version": "0.1.0",
+  "description": "Practice English dictation sentence by sentence right on YouTube videos.",
+  "license": "MIT",
+  "author": "Hung Dinh",
+  "homepage": "https://github.com/hungdinhdvh/HearType#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hungdinhdvh/HearType.git"
+  },
+  "bugs": {
+    "url": "https://github.com/hungdinhdvh/HearType/issues"
+  },
+  "keywords": [
+    "chrome-extension",
+    "manifest-v3",
+    "youtube",
+    "dictation",
+    "english-learning",
+    "listening-practice",
+    "wxt"
+  ],
   "type": "module",
   "scripts": {
     "dev": "wxt",

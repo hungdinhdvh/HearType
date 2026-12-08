@@ -1,0 +1,51 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Publish Chrome Extension ZIP
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify types & tests
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Package Chrome MV3 ZIP
+        run: npm run zip
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: .output/*-chrome.zip
+          generate_release_notes: true
+          body: |
+            ### 🚀 Quick Install (Chrome / Brave / Edge / Arc)
+            1. Download **`heartype-*-chrome.zip`** under **Assets** below and **unzip** it into a folder on your computer.
+            2. Open `chrome://extensions` and turn on **Developer mode** (top-right).
+            3. Click **Load unpacked** and select the unzipped folder.
+
+            ---
+            ### 🇻🇳 Cài đặt nhanh (30 giây)
+            1. Tải file **`heartype-*-chrome.zip`** ở mục **Assets** bên dưới và **giải nén** ra một thư mục.
+            2. Mở `chrome://extensions`, bật **Developer mode** (góc phải trên).
+            3. Bấm **Load unpacked** và chọn thư mục vừa giải nén.
