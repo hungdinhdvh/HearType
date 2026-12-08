@@ -1,4 +1,4 @@
-# Dictation Practice (tên tạm)
+# HearType
 
 Extension Chrome giúp luyện nghe chép chính tả (dictation) tiếng Anh ngay trên YouTube. Bấm **"Luyện chép"** dưới một video có phụ đề tiếng Anh: extension chia lời thoại thành từng câu, phát từng câu, chấm từng từ bạn gõ và lưu tiến độ theo từng video. Mọi dữ liệu chỉ nằm trên máy bạn.
 
